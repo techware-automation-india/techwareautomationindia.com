@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import CustomerBackButton from "../components/CustomerBackButton.jsx";
 import { Headphones, Mail, Phone, MessageCircle, Clock, Loader2, HelpCircle } from "lucide-react";
 import { apiGet } from "../../lib/api.js";
 import { toast } from "sonner";
@@ -85,6 +86,7 @@ const Support = () => {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
+        <CustomerBackButton />
         <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center">
           <Headphones className="h-6 w-6 text-primary" />
         </div>

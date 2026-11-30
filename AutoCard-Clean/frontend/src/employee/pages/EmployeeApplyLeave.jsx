@@ -142,15 +142,28 @@ const EmployeeApplyLeave = () => {
             <select
               className={inputClass}
               value={form.leaveTypeId}
-              onChange={(e) => setForm((p) => ({ ...p, leaveTypeId: e.target.value }))}
+              onChange={(e) => {
+                const ltId = e.target.value;
+                const lt = leaveTypes.find((t) => t.id === ltId);
+                const days = Number(lt?.minAdvanceNoticeDays || 0);
+                const d = new Date();
+                d.setDate(d.getDate() + days);
+                const minDate = d.toISOString().split("T")[0];
+                setForm((p) => ({
+                  ...p,
+                  leaveTypeId: ltId,
+                  startDate: minDate,
+                  endDate: p.endDate < minDate ? minDate : p.endDate,
+                }));
+              }}
               required
             >
-              <option value="">Select leave type...</option>
+              <option value="">Select Leave Type</option>
               {leaveTypes.map((lt) => {
                 const bal = balances.find((b) => b.leaveTypeId === lt.id);
                 return (
                   <option key={lt.id} value={lt.id}>
-                    {lt.name} ({bal ? bal.remaining : lt.daysPerYear} days remaining)
+                    {lt.name}
                   </option>
                 );
               })}
@@ -187,8 +200,8 @@ const EmployeeApplyLeave = () => {
                 className={inputClass}
                 value={form.endDate}
                 min={form.startDate}
+                disabled={form.startDate === today()}
                 onChange={(e) => setForm((p) => ({ ...p, endDate: e.target.value }))}
-                required
               />
             </div>
           </div>

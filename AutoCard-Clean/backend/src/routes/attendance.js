@@ -88,12 +88,42 @@ const calculateWorkedHours = (checkIn, checkOut) => {
   return parseFloat((workedMs / (1000 * 60 * 60)).toFixed(2));
 };
 
-// Anything above 8 hours on normal days is overtime rounded to 15-minute intervals.
+const getShiftWorkingHours = (shift) => {
+  if (!shift?.startTime || !shift?.endTime) return REGULAR_WORKING_HOURS;
+  const [sh, sm] = String(shift.startTime).split(":").map(Number);
+  const [eh, em] = String(shift.endTime).split(":").map(Number);
+  if (Number.isNaN(sh) || Number.isNaN(sm) || Number.isNaN(eh) || Number.isNaN(em)) return REGULAR_WORKING_HOURS;
+  let diff = eh * 60 + em - (sh * 60 + sm);
+  if (diff <= 0) diff += 24 * 60;
+  return parseFloat((diff / 60).toFixed(2));
+};
+
+const getEmployeeShiftHours = async (employeeId) => {
+  try {
+    const profile = employeeId
+      ? await prisma.employeeProfile.findUnique({
+          where: { id: employeeId },
+          select: { shift: { select: { startTime: true, endTime: true } } },
+        })
+      : null;
+    if (profile?.shift) return getShiftWorkingHours(profile.shift);
+    const defaultShift = await prisma.shift.findFirst({
+      where: { isDefault: true },
+      select: { startTime: true, endTime: true },
+    });
+    return getShiftWorkingHours(defaultShift);
+  } catch {
+    return REGULAR_WORKING_HOURS;
+  }
+};
+
+// Anything above shift working hours (default 8h) on normal days is overtime rounded to 15-minute intervals.
 // On Sundays or Holidays (Festival / National / Optional), ALL working time counts as overtime.
-const calculateOvertimeHours = (workedHours, isHolidayOrSunday = false) => {
+const calculateOvertimeHours = (workedHours, isHolidayOrSunday = false, regularHours = REGULAR_WORKING_HOURS) => {
   if (workedHours == null) return 0;
 
   const hours = Number(workedHours);
+  const threshold = Number.isFinite(Number(regularHours)) && Number(regularHours) > 0 ? Number(regularHours) : REGULAR_WORKING_HOURS;
 
   if (!Number.isFinite(hours) || hours <= 0) {
     return 0;
@@ -105,11 +135,11 @@ const calculateOvertimeHours = (workedHours, isHolidayOrSunday = false) => {
     return roundedOtMinutes > 0 ? parseFloat((roundedOtMinutes / 60).toFixed(2)) : 0;
   }
 
-  if (hours <= REGULAR_WORKING_HOURS) {
+  if (hours <= threshold) {
     return 0;
   }
 
-  const rawOvertimeHours = hours - REGULAR_WORKING_HOURS;
+  const rawOvertimeHours = hours - threshold;
   const rawOvertimeMinutes = Math.round(rawOvertimeHours * 60);
   const roundedOtMinutes = Math.floor(rawOvertimeMinutes / 15) * 15;
 
@@ -763,7 +793,8 @@ router.get("/me", requireAuth, async (req, res) => {
           calculateWorkedHours(attendance.checkIn, attendance.checkOut);
 
         const isHolOrSun = !isWorkingDay(key) || holidayByDate.has(key);
-        const overtimeHours = calculateOvertimeHours(workedHours, isHolOrSun);
+        const shiftHours = await getEmployeeShiftHours(employee.id);
+      const overtimeHours = calculateOvertimeHours(workedHours, isHolOrSun, shiftHours);
         const isShortDay = isShortDayHours(workedHours, isHolOrSun);
 
         if (isShortDay) {
@@ -2751,7 +2782,8 @@ router.post("/checkout", requireAuth, checkRolePermission(["mark-attendance", "a
 
       const workedHours = calculateWorkedHours(record.checkIn, adminCheckOutDate);
       const isHolOrSun = await isHolidayOrSundayDate(today);
-      const overtimeHours = calculateOvertimeHours(workedHours, isHolOrSun);
+      const shiftHours = await getEmployeeShiftHours(employee.id);
+      const overtimeHours = calculateOvertimeHours(workedHours, isHolOrSun, shiftHours);
 
       // ------------------------------------------------------
       // UPDATE ADMIN ATTENDANCE (NO GPS COORDINATES FOR ADMIN)
@@ -4067,7 +4099,8 @@ router.get("/register/weekly", async (req, res) => {
         }
 
         const isHolOrSun = Boolean(holiday || !isWorkingDay(date));
-        const overtimeHours = calculateOvertimeHours(workedHours, isHolOrSun);
+        const shiftHours = await getEmployeeShiftHours(employee.id);
+      const overtimeHours = calculateOvertimeHours(workedHours, isHolOrSun, shiftHours);
         const isShortDay = isShortDayHours(workedHours, isHolOrSun);
 
         if (summary[status] !== undefined) summary[status] += 1;
@@ -4196,7 +4229,8 @@ router.post(
 
       const workedHours = calculateWorkedHours(record.checkIn, record.checkOut);
       const isHolOrSun = await isHolidayOrSundayDate(record.date);
-      const overtimeHours = calculateOvertimeHours(workedHours, isHolOrSun);
+      const shiftHours = await getEmployeeShiftHours(employee.id);
+      const overtimeHours = calculateOvertimeHours(workedHours, isHolOrSun, shiftHours);
 
       const reviewer = req.user?.id
         ? await prisma.user.findUnique({

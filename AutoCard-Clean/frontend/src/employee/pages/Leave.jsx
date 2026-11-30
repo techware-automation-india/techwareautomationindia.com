@@ -342,16 +342,12 @@ const Leave = () => {
                     const bal = balances.find((b) => b.leaveTypeId === lt.id);
                     return (
                       <option key={lt.id} value={lt.id}>
-                        {lt.name} ({bal ? bal.remaining : lt.daysPerYear} days remaining)
+                        {lt.name}
                       </option>
                     );
                   })}
                 </select>
-                {selectedBalance && (
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Available: <strong>{selectedBalance.remaining}</strong> of {selectedBalance.allocated} days
-                  </p>
-                )}
+
                 {/* Auto-approve notice */}
                 {selectedLeaveType && (selectedLeaveType.code === "EML" || selectedLeaveType.requiresApproval === false) && (
                   <div className="mt-2 flex items-center gap-2 rounded-lg bg-blue-50 border border-blue-200 px-3 py-2 text-xs text-blue-700">
@@ -390,6 +386,7 @@ const Leave = () => {
                     className={inputClass}
                     value={form.startDate}
                     min={today()}
+                    disabled={!form.leaveTypeId}
                     onChange={(e) => setForm((p) => ({ ...p, startDate: e.target.value, endDate: e.target.value > p.endDate ? e.target.value : p.endDate }))}
                     required
                   />
@@ -403,6 +400,7 @@ const Leave = () => {
                     className={inputClass}
                     value={form.endDate}
                     min={form.startDate}
+                    disabled={!form.leaveTypeId}
                     onChange={(e) => setForm((p) => ({ ...p, endDate: e.target.value }))}
                     required
                   />

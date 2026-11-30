@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
-import { Menu, X, LogOut, ChevronLeft, ChevronDown, Bell } from "lucide-react";
+import { Menu, X, LogOut, ChevronLeft, ChevronDown, Bell, Settings } from "lucide-react";
 import { adminModules } from "./modules.js";
 import { getAuthUser, clearAuth } from "../lib/auth.js";
 import ThemeToggle from "../components/ThemeToggle.jsx";
@@ -22,6 +22,20 @@ const AdminLayout = () => {
       navigate("/login", { replace: true });
     }
   }, [navigate, user]);
+
+  const [seenNotifCount, setSeenNotifCount] = useState(() => {
+    const saved = Number(localStorage.getItem("admin_seen_notif_count") || 0);
+    return Number.isFinite(saved) ? saved : 0;
+  });
+
+  useEffect(() => {
+    if (adminPendingCount < seenNotifCount) {
+      setSeenNotifCount(adminPendingCount);
+      localStorage.setItem("admin_seen_notif_count", String(adminPendingCount));
+    }
+  }, [adminPendingCount, seenNotifCount]);
+
+  const unreadNotifCount = Math.max(0, adminPendingCount - seenNotifCount);
 
   // Close profile dropdown on outside click
   useEffect(() => {
@@ -92,7 +106,7 @@ const AdminLayout = () => {
               `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                 isActive
                   ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  : "text-black dark:text-white hover:bg-secondary hover:text-black dark:hover:text-white"
               }`
             }
           >
@@ -105,7 +119,7 @@ const AdminLayout = () => {
       <div className="p-3 border-t border-border">
         <button
           onClick={handleLogout}
-          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
+          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-black dark:text-white hover:bg-destructive/10 hover:text-destructive transition-colors"
           aria-label="Logout"
         >
           <LogOut className="h-4.5 w-4.5" />
@@ -161,15 +175,20 @@ const AdminLayout = () => {
               <button
                 type="button"
                 onClick={() => {
-                  setNotifOpen(false);
-                  navigate("/admin/approvals");
+                  setNotifOpen((prev) => !prev);
+                  setSeenNotifCount(adminPendingCount);
+                  localStorage.setItem("admin_seen_notif_count", String(adminPendingCount));
                 }}
                 className="relative p-2 rounded-lg hover:bg-secondary transition-colors text-muted-foreground hover:text-foreground"
-                aria-label={`Notifications${adminPendingCount ? `, ${adminPendingCount} pending` : ""}`}
+                aria-label={`Notifications${unreadNotifCount ? `, ${unreadNotifCount} unread` : ""}`}
                 title="Approvals"
               >
                 <Bell className="h-5 w-5" />
-                
+                {unreadNotifCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center shadow-sm">
+                    {unreadNotifCount > 99 ? "99+" : unreadNotifCount}
+                  </span>
+                )}
               </button>
 
               {notifOpen && (
@@ -189,13 +208,21 @@ const AdminLayout = () => {
                   ) : (
                     <div className="max-h-72 overflow-y-auto divide-y divide-border">
                       {adminPendingItems.slice(0, 8).map((item) => (
-                        <div key={item.id} className="px-4 py-3 flex items-start gap-3 hover:bg-secondary/60 transition-colors">
-                          <span className="mt-0.5 h-2 w-2 rounded-full bg-amber-500 shrink-0 mt-2" />
+                        <button
+                          type="button"
+                          key={item.id}
+                          onClick={() => {
+                            setNotifOpen(false);
+                            navigate("/admin/approvals");
+                          }}
+                          className="w-full text-left px-4 py-3 flex items-start gap-3 hover:bg-secondary/60 transition-colors"
+                        >
+                          <span className="h-2 w-2 rounded-full bg-amber-500 shrink-0 mt-1.5" />
                           <div className="min-w-0">
                             <p className="text-xs font-semibold text-foreground truncate">{item.subject || "New Request"}</p>
-                            <p className="text-xs text-muted-foreground truncate">{item.employee?.fullName || "Employee"}</p>
+                            <p className="text-xs text-muted-foreground truncate">{item.employee?.fullName || item.employee?.user?.fullName || "Employee"}</p>
                           </div>
-                        </div>
+                        </button>
                       ))}
                     </div>
                   )}
@@ -267,6 +294,14 @@ const AdminLayout = () => {
                   </div>
 
                   {/* My Profile route hidden/commented for admin panel. */}
+                  <Link
+                    to="/admin/settings"
+                    onClick={() => setProfileOpen(false)}
+                    className="w-full flex items-center gap-3 px-4 py-3 text-sm text-foreground hover:bg-secondary transition-colors border-t border-border"
+                  >
+                    <Settings className="h-4 w-4 text-muted-foreground" />
+                    Settings
+                  </Link>
 
                   {/* Logout */}
                   <button

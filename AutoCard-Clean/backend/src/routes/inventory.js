@@ -17,6 +17,63 @@ const router = Router();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const alertSettingsPath = path.join(__dirname, "../../data/inventory-alert-settings.json");
+
+const readAlertSettings = () => {
+  try {
+    if (fs.existsSync(alertSettingsPath)) {
+      return JSON.parse(fs.readFileSync(alertSettingsPath, "utf8"));
+    }
+  } catch (e) {
+    console.error("[inventory/alert-settings] Read error:", e);
+  }
+  return {
+    adminEmails: [],
+    employeeEmails: [],
+    notifyOutOfStock: true,
+    notifyLowStock: true,
+    notifyShortageOrder: true,
+  };
+};
+
+// GET /api/inventory/alert-settings
+router.get("/alert-settings", requireAuth, requireRole("ADMIN"), (_req, res) => {
+  return res.json({ settings: readAlertSettings() });
+});
+
+// PUT /api/inventory/alert-settings
+router.put("/alert-settings", requireAuth, requireRole("ADMIN"), (req, res) => {
+  try {
+    const {
+      adminEmails = [],
+      employeeEmails = [],
+      notifyOutOfStock = true,
+      notifyLowStock = true,
+      notifyShortageOrder = true,
+    } = req.body || {};
+
+    const cleanEmails = (arr) =>
+      Array.isArray(arr)
+        ? [...new Set(arr.map((e) => String(e || "").trim().toLowerCase()).filter(Boolean))]
+        : [];
+
+    const settings = {
+      adminEmails: cleanEmails(adminEmails),
+      employeeEmails: cleanEmails(employeeEmails),
+      notifyOutOfStock: Boolean(notifyOutOfStock),
+      notifyLowStock: Boolean(notifyLowStock),
+      notifyShortageOrder: Boolean(notifyShortageOrder),
+    };
+
+    fs.mkdirSync(path.dirname(alertSettingsPath), { recursive: true });
+    fs.writeFileSync(alertSettingsPath, JSON.stringify(settings, null, 2));
+    return res.json({ settings, message: "Alert settings saved." });
+  } catch (err) {
+    console.error("[PUT /api/inventory/alert-settings] Error:", err);
+    return res.status(500).json({ message: "Failed to save alert settings." });
+  }
+});
+
 // Automatic Hostinger persistent uploads path or local uploads fallback
 const hostingerSharedDir = "/home/u553274077/shared_uploads/inventory";
 const localUploadDir = path.join(__dirname, "../../uploads/inventory");

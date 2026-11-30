@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { FileArchive, Eye, FileText, Loader2, File } from "lucide-react";
+import CustomerBackButton from "../components/CustomerBackButton.jsx";
+import { FileArchive, Eye, FileText, Loader2, File, Search } from "lucide-react";
 import { apiGet } from "../../lib/api.js";
 import { toast } from "sonner";
 
@@ -9,6 +10,8 @@ const Documents = () => {
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("ALL");
+  const [subModule, setSubModule] = useState("All Documents");
+  const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
     loadDocuments();
@@ -73,24 +76,59 @@ const Documents = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center">
-          <FileArchive className="h-6 w-6 text-primary" />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <CustomerBackButton />
+          <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center">
+            <FileArchive className="h-6 w-6 text-primary" />
+          </div>
+          <div>
+            <h1 className="font-display text-2xl font-bold">Documents</h1>
+            <p className="text-sm text-muted-foreground">
+              Access your project manuals, CAD drawings, and AMC files
+            </p>
+          </div>
         </div>
-        <div>
-          <h1 className="font-display text-2xl font-bold">Documents</h1>
-          <p className="text-sm text-muted-foreground">Access your project documents and files</p>
-        </div>
+        <span className="px-3 py-1.5 rounded-full text-xs font-semibold bg-secondary text-foreground border border-border w-fit">
+          {filteredDocuments.length} {filteredDocuments.length === 1 ? "Document" : "Documents"}
+        </span>
       </div>
 
-      {/* Info Notice */}
-      <div className="rounded-xl bg-blue-50 border border-blue-200 p-4">
-        <div className="flex items-start gap-3">
-          <Eye className="h-5 w-5 text-blue-600 shrink-0 mt-0.5" />
-          <div>
-            <h3 className="font-semibold text-blue-900 text-sm mb-1">View Only Access</h3>
-           
-          </div>
+      {/* Submodule Tabs & Search */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex items-center gap-1 p-1.5 rounded-2xl bg-secondary/50 border border-border overflow-x-auto">
+          {[
+            "All Documents",
+            "User Manuals & SOPs",
+            "Electrical & Wiring Schematics",
+            "AMC & Service Contracts",
+            "Invoices & Delivery Challans",
+            "Handover & Commissioning",
+          ].map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setSubModule(tab)}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-all cursor-pointer ${
+                subModule === tab
+                  ? "bg-background text-foreground shadow-xs font-semibold"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {tab}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative w-full lg:w-72 shrink-0">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search manuals, schematics..."
+            className="w-full pl-10 pr-4 py-2 rounded-xl border border-border bg-card text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
+          />
         </div>
       </div>
 

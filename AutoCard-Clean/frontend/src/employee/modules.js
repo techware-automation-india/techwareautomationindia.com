@@ -47,6 +47,13 @@ const defaultModules = [
     icon: FileText,
     description: "Submit and track requests.",
   },
+  {
+    key: "academic-calendar",
+    label: "Academic Calendar",
+    path: "/employee/academic-calendar",
+    icon: CalendarDays,
+    description: "View company holidays and academic calendar.",
+  },
 ];
 
 // Admin modules that can be delegated to employees via custom roles or permissions
@@ -146,6 +153,10 @@ export function getModulesByPermissions(permissions = {}) {
         checkHasView(permissions["requests-apply-leave"]) ||
         checkHasView(permissions["requests-forgot-punch"]) ||
         checkHasView(permissions["requests-tools-inventory"]) ||
+        checkHasView(permissions["requests-tools-project"]) ||
+        checkHasView(permissions["requests-tools-consumable"]) ||
+        checkHasView(permissions["requests-tools-tools"]) ||
+        checkHasView(permissions["requests-tools-sales-product"]) ||
         checkHasView(permissions["requests-track"]);
       if (hasRequestsSub) perm = true;
     }

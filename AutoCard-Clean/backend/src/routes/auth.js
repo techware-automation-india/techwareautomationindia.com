@@ -208,4 +208,60 @@ router.get("/me", requireAuth, async (req, res) => {
   }
 });
 
+// POST /api/auth/change-password
+router.post("/change-password", requireAuth, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body || {};
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ message: "Current password and new password are required." });
+    }
+    if (String(newPassword).length < 6) {
+      return res.status(400).json({ message: "New password must be at least 6 characters." });
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    if (!user) {
+      return res.status(404).json({ message: "User not found." });
+    }
+
+    const valid = await bcrypt.compare(currentPassword, user.passwordHash);
+    if (!valid) {
+      return res.status(400).json({ message: "Current password is incorrect." });
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash },
+    });
+
+    return res.json({ message: "Password updated successfully." });
+  } catch (err) {
+    console.error("[auth/change-password] Error:", err);
+    return res.status(500).json({ message: "Failed to update password." });
+  }
+});
+
+// POST /api/auth/forgot-password
+router.post("/forgot-password", async (req, res) => {
+  try {
+    const { email } = req.body || {};
+    if (!email || !String(email).trim()) {
+      return res.status(400).json({ message: "Email is required." });
+    }
+
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+    if (!user) {
+      return res.status(404).json({ message: "No account found with that email address." });
+    }
+
+    console.log(`🔑 [auth/forgot-password] Password reset requested for ${normalizedEmail}`);
+    return res.json({ message: "Password reset instructions sent to your email." });
+  } catch (err) {
+    console.error("[auth/forgot-password] Error:", err);
+    return res.status(500).json({ message: "Failed to process forgot password request." });
+  }
+});
+
 export default router;

@@ -1,29 +1,96 @@
-import { Settings as SettingsIcon, Lock, Bell, Globe } from "lucide-react";
+import { useState } from "react";
+import CustomerBackButton from "../components/CustomerBackButton.jsx";
+import { Settings as SettingsIcon, Lock, KeyRound, Mail, Loader2 } from "lucide-react";
+import { apiPost } from "../../lib/api.js";
+import { getAuthUser } from "../../lib/auth.js";
+import { toast } from "sonner";
 
 const Settings = () => {
+  const user = getAuthUser();
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [updating, setUpdating] = useState(false);
+
+  const [forgotEmail, setForgotEmail] = useState(user?.email || "");
+  const [sendingReset, setSendingReset] = useState(false);
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      toast.error("Please fill in all password fields.");
+      return;
+    }
+    if (newPassword.length < 6) {
+      toast.error("New password must be at least 6 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error("New password and confirm password do not match.");
+      return;
+    }
+
+    setUpdating(true);
+    try {
+      await apiPost("/auth/change-password", { currentPassword, newPassword });
+      toast.success("Password updated successfully!");
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+    } catch (err) {
+      toast.error(err.message || "Failed to update password.");
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const handleForgotPassword = async (e) => {
+    e.preventDefault();
+    if (!forgotEmail.trim()) {
+      toast.error("Please enter your email address.");
+      return;
+    }
+
+    setSendingReset(true);
+    try {
+      await apiPost("/auth/forgot-password", { email: forgotEmail.trim() });
+      toast.success("Password reset instructions sent to your email.");
+    } catch (err) {
+      toast.error(err.message || "Failed to send password reset request.");
+    } finally {
+      setSendingReset(false);
+    }
+  };
+
   return (
-    <div className="max-w-4xl space-y-6">
+    <div className="max-w-3xl space-y-6">
       <div className="flex items-center gap-4">
+        <CustomerBackButton />
         <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center">
           <SettingsIcon className="h-6 w-6 text-primary" />
         </div>
         <div>
           <h1 className="font-display text-2xl font-bold">Settings</h1>
-          <p className="text-sm text-muted-foreground">Manage your account preferences</p>
+          <p className="text-sm text-muted-foreground">Password reset and forgot password</p>
         </div>
       </div>
 
-      {/* Password Change */}
-      <div className="rounded-2xl bg-background border border-border card-shadow p-6 space-y-4">
-        <div className="flex items-center gap-3 mb-4">
+      {/* Reset Password */}
+      <form
+        onSubmit={handleResetPassword}
+        className="rounded-2xl bg-background border border-border card-shadow p-6 space-y-4"
+      >
+        <div className="flex items-center gap-3 mb-2">
           <Lock className="h-5 w-5 text-primary" />
-          <h3 className="font-semibold text-lg">Change Password</h3>
+          <h3 className="font-semibold text-lg">Reset Password</h3>
         </div>
 
         <div>
           <label className="block text-sm font-medium mb-2">Current Password</label>
           <input
             type="password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
             placeholder="Enter current password"
             className="w-full px-4 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
           />
@@ -33,6 +100,8 @@ const Settings = () => {
           <label className="block text-sm font-medium mb-2">New Password</label>
           <input
             type="password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
             placeholder="Enter new password"
             className="w-full px-4 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
           />
@@ -42,73 +111,61 @@ const Settings = () => {
           <label className="block text-sm font-medium mb-2">Confirm New Password</label>
           <input
             type="password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
             placeholder="Confirm new password"
             className="w-full px-4 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
           />
         </div>
 
-        <button className="px-6 py-2 rounded-lg cta-gradient text-white font-medium hover:opacity-90 transition-opacity">
-          Update Password
+        <button
+          type="submit"
+          disabled={updating}
+          className="inline-flex items-center gap-2 px-6 py-2 rounded-lg cta-gradient text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50 cursor-pointer"
+        >
+          {updating && <Loader2 className="h-4 w-4 animate-spin" />}
+          {updating ? "Updating..." : "Reset Password"}
         </button>
-      </div>
+      </form>
 
-      {/* Notification Preferences */}
-      <div className="rounded-2xl bg-background border border-border card-shadow p-6 space-y-4">
-        <div className="flex items-center gap-3 mb-4">
-          <Bell className="h-5 w-5 text-primary" />
-          <h3 className="font-semibold text-lg">Notification Preferences</h3>
-        </div>
-
-        <div className="space-y-3">
-          {[
-            { label: "Project Updates", description: "Get notified about project progress" },
-            { label: "Invoice Notifications", description: "Receive alerts for new invoices" },
-            { label: "Support Replies", description: "Get notified when support team responds" },
-            { label: "Marketing Emails", description: "Receive product updates and offers" },
-          ].map((pref, idx) => (
-            <label key={idx} className="flex items-center justify-between p-4 rounded-lg hover:bg-secondary/30 cursor-pointer transition-colors">
-              <div>
-                <div className="font-medium text-sm">{pref.label}</div>
-                <div className="text-xs text-muted-foreground">{pref.description}</div>
-              </div>
-              <input
-                type="checkbox"
-                defaultChecked
-                className="w-5 h-5 rounded border-border text-primary focus:ring-2 focus:ring-primary/30"
-              />
-            </label>
-          ))}
-        </div>
-      </div>
-
-      {/* Language & Region */}
-      <div className="rounded-2xl bg-background border border-border card-shadow p-6 space-y-4">
-        <div className="flex items-center gap-3 mb-4">
-          <Globe className="h-5 w-5 text-primary" />
-          <h3 className="font-semibold text-lg">Language & Region</h3>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* Forgot Password */}
+      <form
+        onSubmit={handleForgotPassword}
+        className="rounded-2xl bg-background border border-border card-shadow p-6 space-y-4"
+      >
+        <div className="flex items-center gap-3 mb-2">
+          <KeyRound className="h-5 w-5 text-primary" />
           <div>
-            <label className="block text-sm font-medium mb-2">Language</label>
-            <select className="w-full px-4 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/30">
-              <option>English</option>
-              <option>Spanish</option>
-              <option>French</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium mb-2">Timezone</label>
-            <select className="w-full px-4 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/30">
-              <option>UTC-5 (Eastern Time)</option>
-              <option>UTC-6 (Central Time)</option>
-              <option>UTC-7 (Mountain Time)</option>
-              <option>UTC-8 (Pacific Time)</option>
-            </select>
+            <h3 className="font-semibold text-lg">Forgot Password</h3>
+            <p className="text-xs text-muted-foreground">
+              Send a password reset link to your registered email address.
+            </p>
           </div>
         </div>
-      </div>
+
+        <div>
+          <label className="block text-sm font-medium mb-2">Registered Email</label>
+          <div className="relative">
+            <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <input
+              type="email"
+              value={forgotEmail}
+              onChange={(e) => setForgotEmail(e.target.value)}
+              placeholder="Enter your email"
+              className="w-full pl-10 pr-4 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
+            />
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          disabled={sendingReset}
+          className="inline-flex items-center gap-2 px-6 py-2 rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground font-medium transition-colors disabled:opacity-50 cursor-pointer"
+        >
+          {sendingReset && <Loader2 className="h-4 w-4 animate-spin" />}
+          {sendingReset ? "Sending..." : "Send Reset Link"}
+        </button>
+      </form>
     </div>
   );
 };

@@ -1,4 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
+import CustomerBackButton from "../components/CustomerBackButton.jsx";
+
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:4000";
+
+const getImageSrc = (url) => {
+  if (!url) return "";
+  if (url.startsWith("http") || url.startsWith("data:")) return url;
+  return `${API_BASE}${url.startsWith("/") ? "" : "/"}${url}`;
+};
 import {
   Search,
   ShoppingCart,
@@ -80,11 +89,7 @@ const ProductCatalog = () => {
     return items.filter((item) => {
       const itemCatId = item.categoryId || item.category?.id;
       const matchesCat = !selectedCategoryIds || selectedCategoryIds.has(itemCatId);
-      const matchesSearch =
-        !search ||
-        (item.name || "").toLowerCase().includes(search.toLowerCase()) ||
-        (item.size || "").toLowerCase().includes(search.toLowerCase()) ||
-        (item.sku || "").toLowerCase().includes(search.toLowerCase());
+      const matchesSearch = !search || item.id === search;
       return matchesCat && matchesSearch;
     });
   }, [items, search, selectedCategoryIds]);
@@ -132,13 +137,16 @@ const ProductCatalog = () => {
     <div className="space-y-6 max-w-7xl mx-auto animate-in fade-in duration-300">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl lg:text-3xl font-bold tracking-tight text-foreground">
-            Product Catalog
-          </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Browse automation parts & components, check sizes, and select quantities to order.
-          </p>
+        <div className="flex items-center gap-3.5">
+          <CustomerBackButton />
+          <div>
+            <h1 className="font-display text-2xl lg:text-3xl font-bold tracking-tight text-foreground">
+              Product Catalog
+            </h1>
+            <p className="text-sm text-muted-foreground mt-0.5">
+              Browse automation parts & components, check sizes, and select quantities to order.
+            </p>
+          </div>
         </div>
 
         <button
@@ -181,7 +189,7 @@ const ProductCatalog = () => {
           }}
           className="px-3 py-2.5 rounded-xl border border-border bg-card text-sm disabled:opacity-50"
         >
-          <option value="">All Root 2</option>
+          <option value="">{root1 ? "All Root 2" : "Select Root 1 First"}</option>
           {root2Options.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -198,7 +206,7 @@ const ProductCatalog = () => {
           }}
           className="px-3 py-2.5 rounded-xl border border-border bg-card text-sm disabled:opacity-50"
         >
-          <option value="">All Root 3</option>
+          <option value="">{root2 ? "All Root 3" : "Select Root 2 First"}</option>
           {root3Options.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -212,7 +220,7 @@ const ProductCatalog = () => {
           onChange={(e) => setRoot4(e.target.value)}
           className="px-3 py-2.5 rounded-xl border border-border bg-card text-sm disabled:opacity-50"
         >
-          <option value="">All Root 4</option>
+          <option value="">{root3 ? "All Root 4" : "Select Root 3 First"}</option>
           {root4Options.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -220,16 +228,23 @@ const ProductCatalog = () => {
           ))}
         </select>
 
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search item, size, SKU..."
-            className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-border bg-card text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
-          />
-        </div>
+        <select
+          value={search}
+          disabled={!root1}
+          onChange={(e) => setSearch(e.target.value)}
+          className="px-3 py-2.5 rounded-xl border border-border bg-card text-sm disabled:opacity-50"
+        >
+          <option value="">{root1 ? "All Items" : "Select Category First"}</option>
+          {root1 &&
+            items
+              .filter((item) => !selectedCategoryIds || selectedCategoryIds.has(item.categoryId || item.category?.id))
+              .map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                  {item.sku ? ` (${item.sku})` : ""}
+                </option>
+              ))}
+        </select>
       </div>
 
       {/* Product Grid */}
@@ -257,7 +272,7 @@ const ProductCatalog = () => {
                   <div className="h-44 bg-muted/40 flex items-center justify-center overflow-hidden border-b border-border/60">
                     {item.imageUrl || item.image ? (
                       <img
-                        src={item.imageUrl || item.image}
+                        src={getImageSrc(item.imageUrl || item.image)}
                         alt={item.name}
                         className="h-full w-full object-cover"
                       />
@@ -362,9 +377,10 @@ const ProductCatalog = () => {
                     >
                       <div className="min-w-0">
                         <p className="font-medium text-sm truncate">{c.name}</p>
-                        {c.size && (
-                          <p className="text-xs text-muted-foreground">Size: {c.size}</p>
-                        )}
+                        <p className="text-xs text-muted-foreground">
+                          {c.size ? `Size: ${c.size} • ` : ""}
+                          ₹{Number(c.costPerUnit || c.price || 0).toLocaleString("en-IN")} × {c.qty}
+                        </p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <button
@@ -397,7 +413,19 @@ const ProductCatalog = () => {
             </div>
 
             {cart.length > 0 && (
-              <div className="pt-4 border-t border-border">
+              <div className="pt-4 border-t border-border space-y-3">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground font-medium">Estimated Total</span>
+                  <span className="font-bold text-base text-foreground">
+                    ₹
+                    {cart
+                      .reduce(
+                        (sum, c) => sum + Number(c.costPerUnit || c.price || 0) * c.qty,
+                        0
+                      )
+                      .toLocaleString("en-IN")}
+                  </span>
+                </div>
                 <button
                   type="button"
                   onClick={handleCheckout}

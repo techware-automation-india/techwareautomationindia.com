@@ -474,7 +474,7 @@ const Projects = () => {
           <div className="flex items-start gap-4">
             <button
               type="button"
-              onClick={() => navigate(-1)}
+              onClick={() => navigate("/admin/business-operations")}
               className="p-2.5 rounded-xl border border-border bg-background hover:bg-secondary text-muted-foreground hover:text-foreground transition-all shrink-0 cursor-pointer shadow-xs self-start"
               aria-label="Back"
               title="Back"

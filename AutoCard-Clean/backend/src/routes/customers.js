@@ -770,6 +770,35 @@ router.patch("/me/profile", async (req, res) => {
   }
 });
 
+// GET /api/customers/tickets - Admin: list all customer requests / orders
+router.get("/tickets", checkRolePermission(["employee", "projects", "customer"]), async (_req, res) => {
+  try {
+    const tickets = await prisma.customerServiceRequest.findMany({
+      include: {
+        customer: {
+          include: {
+            user: {
+              select: { fullName: true, email: true },
+            },
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    const formatted = tickets.map((t) => ({
+      ...t,
+      customerName: t.customer?.user?.fullName || "Customer",
+      companyName: t.customer?.companyName || null,
+    }));
+
+    return res.json({ tickets: formatted });
+  } catch (err) {
+    console.error("[GET /api/customers/tickets] Error:", err);
+    return res.status(500).json({ message: "Failed to load customer tickets." });
+  }
+});
+
 // GET /api/customers/me/requests - Get customer's service requests
 router.get("/me/requests", async (req, res) => {
   try {

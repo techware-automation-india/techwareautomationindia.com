@@ -154,6 +154,88 @@ export const isItemInCategoryId = (item, targetCategoryId, categoriesList = []) 
   return false;
 };
 
+function SearchableSelect({ value, onChange, options, placeholder, disabled = false }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
+
+  const selectedOption = options.find((opt) => String(opt.value) === String(value));
+  const filtered = options.filter((opt) =>
+    String(opt.label || "").toLowerCase().includes(query.trim().toLowerCase())
+  );
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => {
+          if (!disabled) {
+            setOpen((prev) => !prev);
+            setQuery("");
+          }
+        }}
+        className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 bg-secondary/40 border border-border/80 rounded-xl text-xs font-semibold text-left text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/20 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+      >
+        <span className="truncate">{selectedOption ? selectedOption.label : placeholder}</span>
+        <span className="text-[10px] text-muted-foreground shrink-0">▼</span>
+      </button>
+
+      {open && !disabled && (
+        <div className="absolute left-0 right-0 top-full mt-1.5 z-50 rounded-xl border border-border bg-background shadow-xl overflow-hidden">
+          <div className="p-2 border-b border-border/70 bg-secondary/20">
+            <div className="relative">
+              <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search..."
+                className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-border bg-background text-xs text-black dark:text-white placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-violet-500/30"
+              />
+            </div>
+          </div>
+          <div className="max-h-56 overflow-y-auto divide-y divide-border/40">
+            {filtered.length === 0 ? (
+              <div className="px-3 py-3 text-center text-xs text-muted-foreground">No matches</div>
+            ) : (
+              filtered.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => {
+                    onChange(opt.value);
+                    setOpen(false);
+                    setQuery("");
+                  }}
+                  className={`w-full text-left px-3 py-2 text-xs font-medium transition-colors hover:bg-violet-500/10 ${
+                    String(opt.value) === String(value)
+                      ? "bg-violet-500/15 font-bold text-violet-700 dark:text-violet-300"
+                      : "text-black dark:text-white"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function ViewInventoryView({ onBackToHub }) {
   const [items, setItems] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -873,54 +955,27 @@ export default function ViewInventoryView({ onBackToHub }) {
 
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="flex items-start sm:items-center gap-4">
-            <button
-              type="button"
-              onClick={onBackToHub}
-              className="group p-3 rounded-2xl border border-border/80 bg-background/80 hover:bg-background text-muted-foreground hover:text-foreground transition-all duration-200 card-shadow hover:scale-105 active:scale-95 cursor-pointer shrink-0"
-              title="Back to Inventory Submodules"
-            >
-              <ArrowLeft className="h-5 w-5 transition-transform group-hover:-translate-x-0.5" />
-            </button>
+            {onBackToHub && (
+              <button
+                type="button"
+                onClick={onBackToHub}
+                className="group p-3 rounded-2xl border border-border/80 bg-background/80 hover:bg-background text-muted-foreground hover:text-foreground transition-all duration-200 card-shadow hover:scale-105 active:scale-95 cursor-pointer shrink-0"
+                title="Back to Inventory Submodules"
+              >
+                <ArrowLeft className="h-5 w-5 transition-transform group-hover:-translate-x-0.5" />
+              </button>
+            )}
             <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-violet-600 to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-violet-500/25 shrink-0">
               <Boxes className="h-7 w-7" />
             </div>
             <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-                  View Inventory
-                </h1>
-                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/20">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Ultra Pro Catalog
-                </span>
-              </div>
-              <p className="text-sm text-muted-foreground mt-1 max-w-2xl leading-relaxed">
-                Smart hierarchical stock catalog with Root-Level multi-tier filtering, instant SKU valuation, and visual photo inspection.
-              </p>
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+                View Inventory
+              </h1>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap self-end lg:self-center">
-            {/* Export Buttons */}
-            <button
-              type="button"
-              onClick={handleExportExcel}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
-              title="Download Master Catalog in Excel (.csv) format with Root 1, 2, 3, 4"
-            >
-              <Download className="h-4 w-4" />
-              <span>Export Excel</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleExportPDF}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
-              title="Print or Save Master Catalog as PDF with Root 1, 2, 3, 4 hierarchy"
-            >
-              <FileText className="h-4 w-4" />
-              <span>Export PDF</span>
-            </button>
-
             {/* View Mode Toggle */}
             <div className="flex items-center bg-secondary/60 border border-border rounded-2xl p-1 shadow-inner">
               <button
@@ -973,18 +1028,18 @@ export default function ViewInventoryView({ onBackToHub }) {
       <div className="rounded-3xl border border-border/90 bg-card p-6 card-shadow space-y-4">
         {/* Root Level Multi-Tier Dropdown Cascade */}
         <div>
-          <div className="flex items-center justify-between pb-3">
+          <div className="flex items-center justify-between gap-3 pb-3">
             <div className="flex items-center gap-2">
               <SlidersHorizontal className="h-4 w-4 text-violet-600" />
               <span className="text-xs font-extrabold uppercase tracking-wider text-foreground">
                 Root Level Hierarchy Filter
               </span>
+              {activeEffectiveCategory !== "ALL" && (
+                <span className="text-xs font-mono font-semibold text-violet-600 dark:text-violet-400 bg-violet-500/10 px-2.5 py-0.5 rounded-full border border-violet-500/20">
+                  Scope: {activeCategoryObj?.name || activeEffectiveCategory}
+                </span>
+              )}
             </div>
-            {activeEffectiveCategory !== "ALL" && (
-              <span className="text-xs font-mono font-semibold text-violet-600 dark:text-violet-400 bg-violet-500/10 px-2.5 py-0.5 rounded-full border border-violet-500/20">
-                Scope: {activeCategoryObj?.name || activeEffectiveCategory}
-              </span>
-            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
@@ -994,18 +1049,15 @@ export default function ViewInventoryView({ onBackToHub }) {
                 <span className="w-2 h-2 rounded-full bg-violet-600"></span>
                 Root Level 1
               </label>
-              <select
+              <SearchableSelect
                 value={level1Id}
-                onChange={(e) => handleLevel1Change(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-secondary/40 border border-border/80 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-violet-500/20 cursor-pointer"
-              >
-                <option value="ALL">All Level 1</option>
-                {level1Categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                onChange={handleLevel1Change}
+                placeholder="All Level 1"
+                options={[
+                  { value: "ALL", label: "All Level 1" },
+                  ...level1Categories.map((c) => ({ value: c.id, label: c.name })),
+                ]}
+              />
             </div>
 
             {/* 2. Root Level 2 */}
@@ -1014,25 +1066,30 @@ export default function ViewInventoryView({ onBackToHub }) {
                 <span className="w-2 h-2 rounded-full bg-blue-600"></span>
                 Root Level 2
               </label>
-              <select
+              <SearchableSelect
                 value={level2Id}
-                onChange={(e) => handleLevel2Change(e.target.value)}
+                onChange={handleLevel2Change}
                 disabled={level1Id === "ALL" || level2Options.length === 0}
-                className="w-full px-3.5 py-2.5 bg-secondary/40 border border-border/80 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              >
-                <option value="ALL">
-                  {level1Id === "ALL"
+                placeholder={
+                  level1Id === "ALL"
                     ? "Select Level 1 First"
                     : level2Options.length === 0
                     ? "No Subcategories"
-                    : "All Level 2"}
-                </option>
-                {level2Options.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                    : "All Level 2"
+                }
+                options={[
+                  {
+                    value: "ALL",
+                    label:
+                      level1Id === "ALL"
+                        ? "Select Level 1 First"
+                        : level2Options.length === 0
+                        ? "No Subcategories"
+                        : "All Level 2",
+                  },
+                  ...level2Options.map((c) => ({ value: c.id, label: c.name })),
+                ]}
+              />
             </div>
 
             {/* 3. Root Level 3 */}
@@ -1041,25 +1098,30 @@ export default function ViewInventoryView({ onBackToHub }) {
                 <span className="w-2 h-2 rounded-full bg-amber-600"></span>
                 Root Level 3
               </label>
-              <select
+              <SearchableSelect
                 value={level3Id}
-                onChange={(e) => handleLevel3Change(e.target.value)}
+                onChange={handleLevel3Change}
                 disabled={level2Id === "ALL" || level3Options.length === 0}
-                className="w-full px-3.5 py-2.5 bg-secondary/40 border border-border/80 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500/20 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              >
-                <option value="ALL">
-                  {level2Id === "ALL"
+                placeholder={
+                  level2Id === "ALL"
                     ? "Select Level 2 First"
                     : level3Options.length === 0
                     ? "No Subcategories"
-                    : "All Level 3"}
-                </option>
-                {level3Options.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                    : "All Level 3"
+                }
+                options={[
+                  {
+                    value: "ALL",
+                    label:
+                      level2Id === "ALL"
+                        ? "Select Level 2 First"
+                        : level3Options.length === 0
+                        ? "No Subcategories"
+                        : "All Level 3",
+                  },
+                  ...level3Options.map((c) => ({ value: c.id, label: c.name })),
+                ]}
+              />
             </div>
 
             {/* 4. Root Level 4 */}
@@ -1068,25 +1130,30 @@ export default function ViewInventoryView({ onBackToHub }) {
                 <span className="w-2 h-2 rounded-full bg-rose-600"></span>
                 Root Level 4
               </label>
-              <select
+              <SearchableSelect
                 value={level4Id}
-                onChange={(e) => handleLevel4Change(e.target.value)}
+                onChange={handleLevel4Change}
                 disabled={level3Id === "ALL" || level4Options.length === 0}
-                className="w-full px-3.5 py-2.5 bg-secondary/40 border border-border/80 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-rose-500/20 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              >
-                <option value="ALL">
-                  {level3Id === "ALL"
+                placeholder={
+                  level3Id === "ALL"
                     ? "Select Level 3 First"
                     : level4Options.length === 0
                     ? "No Subcategories"
-                    : "All Level 4"}
-                </option>
-                {level4Options.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                    : "All Level 4"
+                }
+                options={[
+                  {
+                    value: "ALL",
+                    label:
+                      level3Id === "ALL"
+                        ? "Select Level 3 First"
+                        : level4Options.length === 0
+                        ? "No Subcategories"
+                        : "All Level 4",
+                  },
+                  ...level4Options.map((c) => ({ value: c.id, label: c.name })),
+                ]}
+              />
             </div>
 
             {/* 5. Product / Item Select */}
@@ -1095,18 +1162,18 @@ export default function ViewInventoryView({ onBackToHub }) {
                 <span className="w-2 h-2 rounded-full bg-emerald-600"></span>
                 Product / Item
               </label>
-              <select
+              <SearchableSelect
                 value={selectedItemId}
-                onChange={(e) => setSelectedItemId(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-secondary/40 border border-border/80 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500/20 cursor-pointer"
-              >
-                <option value="ALL">All Items</option>
-                {categoryFilteredItems.map((it) => (
-                  <option key={it.id} value={it.id}>
-                    {it.name} {it.code || it.sku ? `(${it.code || it.sku})` : ""}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedItemId}
+                placeholder="All Items"
+                options={[
+                  { value: "ALL", label: "All Items" },
+                  ...categoryFilteredItems.map((it) => ({
+                    value: it.id,
+                    label: `${it.name}${it.code || it.sku ? ` (${it.code || it.sku})` : ""}`,
+                  })),
+                ]}
+              />
             </div>
           </div>
         </div>
@@ -1169,30 +1236,11 @@ export default function ViewInventoryView({ onBackToHub }) {
       ) : (
         /* ─── DATA RESULTS FOUND: RENDER ULTRA PRO CARDS OR TABLE ─── */
         <div className="space-y-4">
-          {/* Results Summary Sub-header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground flex-wrap">
-              <span className="font-bold text-foreground text-sm">
-                Found {filteredItems.length} {filteredItems.length === 1 ? "Item" : "Items"}
-              </span>
-              <span>•</span>
-              <span>Total Units: <strong>{searchResultsUnits}</strong></span>
-              <span>•</span>
-              <span className="text-emerald-600 dark:text-emerald-400 font-bold">
-                Value: ₹{searchResultsValuation.toLocaleString("en-IN")}
-              </span>
-            </div>
-
-            <div className="text-xs text-muted-foreground">
-              Showing active results for: <span className="font-bold text-foreground">{search || activeCategoryObj?.name || "Selected Filter"}</span>
-            </div>
-          </div>
-
           {viewMode === "grid" ? (
             /* ═══════════════════════════════════════════════════════════════
                 ULTRA PRO GRID VIEW
             ═══════════════════════════════════════════════════════════════ */
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {filteredItems.map((item) => {
                 const qty = Number(item.quantity || 0);
                 const minS = Number(item.minStock || 5);
@@ -1212,19 +1260,21 @@ export default function ViewInventoryView({ onBackToHub }) {
                 return (
                   <div
                     key={item.id}
-                    className="group rounded-3xl border border-border/90 bg-card p-5 card-shadow hover:border-violet-500/50 hover:shadow-xl transition-all duration-300 flex flex-col justify-between space-y-4"
+                    className="group rounded-3xl border border-border/90 bg-card p-3.5 text-black dark:text-white card-shadow hover:border-violet-500/50 hover:shadow-xl transition-all duration-300 flex flex-col justify-between space-y-2"
                   >
                     <div>
                       {/* Product Photo Canvas */}
                       <div
                         onClick={() => setViewingItem(item)}
-                        className="relative w-full h-48 rounded-2xl bg-secondary/30 border border-border/70 overflow-hidden flex items-center justify-center mb-3 group/img cursor-pointer transition-colors hover:bg-secondary/50"
+                        className="relative w-full h-40 rounded-2xl bg-secondary/30 border border-border/70 overflow-hidden flex items-center justify-center mb-2 group/img cursor-pointer transition-colors hover:bg-secondary/50"
                       >
                         {photoSrc ? (
                           <img
                             src={photoSrc}
                             alt={item.name}
-                            className="w-full h-full object-contain p-3 transition-transform duration-300 group-hover/img:scale-105"
+                            loading="lazy"
+                            decoding="async"
+                            className="w-full h-full object-fill transition-transform duration-300 group-hover/img:scale-105"
                             onError={(e) => {
                               e.currentTarget.style.display = "none";
                               if (e.currentTarget.nextSibling) {
@@ -1246,25 +1296,6 @@ export default function ViewInventoryView({ onBackToHub }) {
                           </span>
                         </div>
 
-                        {/* Stock Status Badge */}
-                        <span
-                          className={`absolute top-3 right-3 px-3 py-1 rounded-full text-xs font-bold border backdrop-blur-md shadow-sm ${
-                            isOutOfStock
-                              ? "bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/30"
-                              : isLowStock
-                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30"
-                              : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
-                          }`}
-                        >
-                          {qty} {item.unit || "Nos"}
-                        </span>
-
-                        {/* Root Category Pill on Image */}
-                        <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-lg text-[10px] font-bold bg-background/80 backdrop-blur-md border border-border text-foreground flex items-center gap-1 shadow-xs">
-                          <Folder className="h-3 w-3 text-violet-600" />
-                          <span className="truncate max-w-[120px]">{rootName}</span>
-                        </span>
-
                         {/* Hover Overlay Button */}
                         <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center justify-center gap-2">
                           <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white text-gray-950 text-xs font-extrabold shadow-xl">
@@ -1276,23 +1307,33 @@ export default function ViewInventoryView({ onBackToHub }) {
 
                       {/* Title & SKU */}
                       <div className="flex items-start justify-between gap-2">
-                        <div className="flex-1 min-w-0">
+                        <div className="flex-1 min-w-0 space-y-1.5">
                           <h3
                             onClick={() => setViewingItem(item)}
-                            className="font-bold text-base text-foreground line-clamp-1 hover:text-violet-600 transition-colors cursor-pointer"
+                            className="font-extrabold text-lg text-black dark:text-white line-clamp-1 hover:text-violet-600 transition-colors cursor-pointer"
                             title={item.name}
                           >
                             {item.name}
                           </h3>
-                          <div className="flex items-center gap-2 text-xs text-muted-foreground font-mono mt-0.5">
-                            <span className="inline-flex items-center gap-1">
-                              <Tag className="h-3 w-3 text-violet-500" />
-                              {item.code || item.sku || "NO-CODE"}
-                            </span>
-                            {item.companyName && (
-                              <span className="text-[11px] font-sans text-muted-foreground truncate">
-                                • {item.companyName}
+                          <div className={`grid gap-2 pt-1 ${item.companyName ? "grid-cols-2" : "grid-cols-1"}`}>
+                            <div className="rounded-xl border border-violet-500/20 bg-violet-500/5 px-2.5 py-1.5">
+                              <span className="block text-[9px] font-bold uppercase tracking-wider text-violet-600 dark:text-violet-400">
+                                SKU / Item Code
                               </span>
+                              <span className="flex items-center gap-1 text-xs font-mono font-bold text-black dark:text-white truncate">
+                                <Tag className="h-3 w-3 text-violet-500 shrink-0" />
+                                {item.code || item.sku || "NO-CODE"}
+                              </span>
+                            </div>
+                            {item.companyName && (
+                              <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-2.5 py-1.5">
+                                <span className="block text-[9px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                                  Company
+                                </span>
+                                <span className="block text-xs font-bold text-black dark:text-white truncate" title={item.companyName}>
+                                  {item.companyName}
+                                </span>
+                              </div>
                             )}
                           </div>
                         </div>
@@ -1314,16 +1355,6 @@ export default function ViewInventoryView({ onBackToHub }) {
                           {fullBreadcrumb}
                         </span>
                       </div>
-
-                      {/* Location & Warehouse */}
-                      {(item.warehouse || item.location) && (
-                        <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-                          <MapPin className="h-3.5 w-3.5 text-blue-500 shrink-0" />
-                          <span className="font-medium truncate">
-                            {[item.warehouse, item.location].filter(Boolean).join(" • Rack: ")}
-                          </span>
-                        </div>
-                      )}
 
                       {/* Specifications Preview */}
                       {specsArr.length > 0 && (
@@ -1395,7 +1426,6 @@ export default function ViewInventoryView({ onBackToHub }) {
                       <th className="py-4 px-4">Stock Qty</th>
                       <th className="py-4 px-4">Unit Price</th>
                       <th className="py-4 px-4">Total Value</th>
-                      <th className="py-4 px-4">Location / Rack</th>
                       <th className="py-4 px-4">Created By</th>
                       <th className="py-4 px-4 text-right">Action</th>
                     </tr>
@@ -1419,11 +1449,13 @@ export default function ViewInventoryView({ onBackToHub }) {
                         >
                           {/* Image */}
                           <td className="py-3 px-4">
-                            <div className="w-12 h-12 rounded-xl bg-secondary/60 border border-border overflow-hidden flex items-center justify-center shrink-0">
+                            <div className="w-16 h-16 rounded-xl bg-secondary/60 border border-border overflow-hidden flex items-center justify-center shrink-0">
                               {photoSrc ? (
                                 <img
                                   src={photoSrc}
                                   alt={item.name}
+                                  loading="lazy"
+                                  decoding="async"
                                   className="w-full h-full object-contain p-1"
                                   onError={(e) => {
                                     e.currentTarget.style.display = "none";
@@ -1491,17 +1523,6 @@ export default function ViewInventoryView({ onBackToHub }) {
                           {/* Total Valuation */}
                           <td className="py-3 px-4 font-extrabold text-xs text-foreground">
                             ₹{totalVal.toLocaleString("en-IN")}
-                          </td>
-
-                          {/* Storage */}
-                          <td className="py-3 px-4 text-xs text-muted-foreground">
-                            <div>{item.warehouse || "—"}</div>
-                            {item.location && (
-                              <div className="text-[11px] text-foreground font-medium flex items-center gap-1">
-                                <MapPin className="h-3 w-3 text-muted-foreground" />
-                                {item.location}
-                              </div>
-                            )}
                           </td>
 
                           {/* Created By */}

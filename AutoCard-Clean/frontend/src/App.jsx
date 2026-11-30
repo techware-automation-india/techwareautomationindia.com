@@ -29,8 +29,12 @@ const MachineRegistry = lazy(() => import("./admin/pages/MachineRegistry.jsx"));
 const AdminCustomerDocuments = lazy(() => import("./admin/pages/CustomerDocuments.jsx"));
 const CustomerAmc = lazy(() => import("./admin/pages/CustomerAmc.jsx"));
 const CustomerSpares = lazy(() => import("./admin/pages/CustomerSpares.jsx"));
+const CustomerOrders = lazy(() => import("./admin/pages/CustomerOrders.jsx"));
+const AdminSettings = lazy(() => import("./admin/pages/AdminSettings.jsx"));
 const CustomerLogs = lazy(() => import("./admin/pages/CustomerLogs.jsx"));
 const CustomerReports = lazy(() => import("./admin/pages/CustomerReports.jsx"));
+const BusinessOperationsHub = lazy(() => import("./admin/pages/BusinessOperationsHub.jsx"));
+const SalesProduct = lazy(() => import("./admin/pages/SalesProduct.jsx"));
 const RequestsHome = lazy(() => import("./admin/pages/RequestsHome.jsx"));
 const AdminTrackRequests = lazy(() => import("./admin/pages/AdminTrackRequests.jsx"));
 const AdminAttendanceCorrection = lazy(() => import("./admin/pages/AdminAttendanceCorrection.jsx"));
@@ -86,6 +90,7 @@ const CustomerSupport = lazy(() => import("./customer/pages/Support.jsx"));
 const CustomerNotifications = lazy(() => import("./customer/pages/Notifications.jsx"));
 const CustomerSettings = lazy(() => import("./customer/pages/Settings.jsx"));
 const ProductCatalog = lazy(() => import("./customer/pages/ProductCatalog.jsx"));
+const MyOrders = lazy(() => import("./customer/pages/MyOrders.jsx"));
 
 const dashboardPrefixes = ["/admin", "/employee", "/customer"];
 
@@ -152,7 +157,7 @@ const AppRoutes = () => {
           <Route path="employee" element={<Employee />} />
           <Route path="employee-list" element={<EmployeeList />} />
           {/* CUSTOMER ADMIN ROUTES */}
-          <Route path="customer-hub" element={<CustomerHub />} />
+          {/* <Route path="customer-hub" element={<CustomerHub />} />
           <Route path="customer" element={<Customer />} />
           <Route path="customer-list" element={<CustomerList />} />
           <Route path="customer-tickets" element={<ServiceTickets />} />
@@ -160,10 +165,15 @@ const AppRoutes = () => {
           <Route path="customer-documents" element={<AdminCustomerDocuments />} />
           <Route path="customer-amc" element={<CustomerAmc />} />
           <Route path="customer-spares" element={<CustomerSpares />} />
+          <Route path="customer-orders" element={<CustomerOrders />} />
           <Route path="customer-logs" element={<CustomerLogs />} />
-          <Route path="customer-reports" element={<CustomerReports />} />
+          <Route path="customer-reports" element={<CustomerReports />} /> */}
+          <Route path="business-operations" element={<BusinessOperationsHub />} />
+          <Route path="settings" element={<AdminSettings />} />
+          <Route path="sales-product" element={<SalesProduct />} />
           <Route path="requests" element={<RequestsHome />} />
           <Route path="requests/track" element={<AdminTrackRequests />} />
+          <Route path="requests/tools-inventory" element={<RequestToolsInventory />} />
           <Route
             path="requests/forgot-punch"
             element={<AdminAttendanceCorrection />}
@@ -385,17 +395,18 @@ const AppRoutes = () => {
           {/* <Route path="roster" element={<RequireOnboarding><EmployeeRoster /></RequireOnboarding>} /> */}
         </Route>
 
-        <Route path="/customer" element={<CustomerLayout />}>
+        {/* <Route path="/customer" element={<CustomerLayout />}>
           <Route index element={<CustomerOverview />} />
           <Route path="profile" element={<CustomerProfile />} />
           <Route path="projects" element={<CustomerProjects />} />
           <Route path="requests" element={<CustomerRequests />} />
           <Route path="catalog" element={<ProductCatalog />} />
+          <Route path="orders" element={<MyOrders />} />
           <Route path="documents" element={<CustomerDocuments />} />
           <Route path="support" element={<CustomerSupport />} />
           <Route path="notifications" element={<CustomerNotifications />} />
           <Route path="settings" element={<CustomerSettings />} />
-        </Route>
+        </Route> */}
 
         <Route path="*" element={<NotFound />} />
         </Routes>

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import CustomerBackButton from "../components/CustomerBackButton.jsx";
 import { ShoppingBag, Check, Loader2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { apiGet, apiPost } from "../../lib/api.js";
@@ -68,6 +69,7 @@ const Services = () => {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
+        <CustomerBackButton />
         <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center">
           <ShoppingBag className="h-6 w-6 text-primary" />
         </div>

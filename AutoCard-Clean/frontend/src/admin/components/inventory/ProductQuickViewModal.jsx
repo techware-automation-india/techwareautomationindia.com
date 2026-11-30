@@ -253,7 +253,7 @@ export default function ProductQuickViewModal({
                         <Layers className="h-3.5 w-3.5 text-primary" />
                         <span>Category Hierarchy Structure (Level 1 to Level 4)</span>
                       </div>
-                      <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap overflow-x-auto py-1">
+                      <div className="flex items-center gap-2 flex-wrap py-1">
                         {categoryChain.map((node, cIdx) => {
                           const lvl = node.level || cIdx + 1;
                           const styles = {
@@ -277,7 +277,7 @@ export default function ProductQuickViewModal({
                                 <span className="text-[9px] uppercase tracking-wider font-extrabold opacity-75">
                                   Level {lvl}
                                 </span>
-                                <span className="text-xs font-bold text-center truncate max-w-[120px]">
+                                <span className="text-xs font-bold text-center whitespace-normal break-words">
                                   {node.name}
                                 </span>
                               </div>
@@ -298,134 +298,70 @@ export default function ProductQuickViewModal({
                   )}
                 </div>
 
-                <h3 className="font-display text-xl font-bold text-foreground">
-                  {item.name}
-                </h3>
-
-                {(item.code || item.sku) && (
-                  <p className="font-mono text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
-                    <Tag className="h-3 w-3 text-muted-foreground" />
-                    <span className="font-semibold text-foreground">Code / SKU:</span>{" "}
-                    {item.code || item.sku}
-                  </p>
-                )}
-              </div>
-
-              {/* Created By & Edited By Banner (Prominent Print Name) */}
-              <div className="p-3 rounded-2xl bg-primary/5 border border-primary/20 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-                {/* Created By Box */}
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-primary/15 text-primary flex items-center justify-center font-bold text-xs shrink-0">
-                    <User className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">
-                      Created By
-                    </span>
-                    <span className="text-sm font-bold text-primary truncate block">
-                      {item.createdByName || "Admin"}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Edited By Box */}
-                <div className="flex items-center gap-3 sm:border-l sm:border-border/60 sm:pl-3">
-                  <div className="w-8 h-8 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold text-xs shrink-0">
-                    <Edit3 className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[10px] text-amber-700/80 dark:text-amber-300/80 uppercase font-bold tracking-wider block">
-                      Edited By
-                    </span>
-                    {item.updatedByName ? (
-                      <span className="text-sm font-bold text-amber-700 dark:text-amber-300 truncate block">
-                        {item.updatedByName}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-muted-foreground italic block">
-                        Not edited yet
-                      </span>
-                    )}
-                  </div>
+                <div className="p-3.5 rounded-2xl border border-border bg-secondary/20 space-y-2">
+                  <h3 className="font-display text-xl font-extrabold text-black dark:text-white leading-tight">
+                    {item.name}
+                  </h3>
+                  {(item.code || item.sku) && (
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-violet-500/20 bg-violet-500/10 text-xs font-mono font-bold text-violet-700 dark:text-violet-300">
+                      <Tag className="h-3.5 w-3.5" />
+                      <span>SKU: {item.code || item.sku}</span>
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Stock Levels & Capacity Card */}
-              <div className="grid grid-cols-3 gap-2 p-3 rounded-2xl bg-secondary/30 border border-border text-center">
-                <div>
-                  <span className="text-[10px] text-muted-foreground font-semibold block uppercase">Current Stock</span>
-                  <span className="text-sm font-bold text-foreground">{qty} {item.unit || "Nos"}</span>
-                </div>
-                <div>
-                  <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold block uppercase">Min Alert</span>
-                  <span className="text-sm font-bold text-amber-700 dark:text-amber-300">{minStock} {item.unit || "Nos"}</span>
-                </div>
-                <div>
-                  <span className="text-[10px] text-blue-600 dark:text-blue-400 font-semibold block uppercase">Max Item</span>
-                  <span className="text-sm font-bold text-blue-700 dark:text-blue-300">{item.maxStock ?? 100} {item.unit || "Nos"}</span>
-                </div>
-              </div>
-
-              {/* Price & Valuation Card */}
-              <div className="grid grid-cols-2 gap-2.5 p-3.5 rounded-2xl bg-secondary/20 border border-border">
-                <div>
-                  <span className="text-[11px] text-muted-foreground font-medium block">
-                    Price per Item
+              {/* Stock & Valuation Summary (Unified 3-Column Card) */}
+              <div className="grid grid-cols-3 gap-3 p-3.5 rounded-2xl bg-secondary/25 border border-border">
+                <div className="text-center sm:text-left">
+                  <span className="text-[10px] text-muted-foreground font-bold block uppercase tracking-wider">
+                    Current Stock
                   </span>
-                  <span className="text-base font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-0.5">
-                    <span>₹{cost.toLocaleString("en-IN")}</span>
-                    <span className="text-[10px] text-muted-foreground font-normal">
-                      / {item.unit || "Nos"}
-                    </span>
+                  <span className="text-base font-extrabold text-black dark:text-white mt-0.5 block">
+                    {qty} {item.unit || "Nos"}
                   </span>
                 </div>
-                <div>
-                  <span className="text-[11px] text-muted-foreground font-medium block">
-                    Total Valuation ({qty} {item.unit || "Nos"})
+                <div className="text-center sm:text-left border-l border-border/60 pl-3">
+                  <span className="text-[10px] text-muted-foreground font-bold block uppercase tracking-wider">
+                    Price / {item.unit || "Nos"}
                   </span>
-                  <span className="text-base font-bold text-foreground">
+                  <span className="text-base font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5 block">
+                    ₹{cost.toLocaleString("en-IN")}
+                  </span>
+                </div>
+                <div className="text-center sm:text-left border-l border-border/60 pl-3">
+                  <span className="text-[10px] text-muted-foreground font-bold block uppercase tracking-wider">
+                    Total Value
+                  </span>
+                  <span className="text-base font-extrabold text-black dark:text-white mt-0.5 block">
                     ₹{totalValuation.toLocaleString("en-IN")}
                   </span>
                 </div>
               </div>
 
-              {/* Storage & Timestamps */}
-              <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
-                <div className="flex items-center gap-1.5 p-2 rounded-xl bg-background border border-border">
-                  <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
-                  <span className="truncate">
-                    {[item.warehouse, item.location].filter(Boolean).join(" • ") || "No location assigned"}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 p-2 rounded-xl bg-background border border-border">
-                  <Clock className="h-3.5 w-3.5 text-blue-500 shrink-0" />
-                  <span className="truncate">
-                    {fmtDate(item.updatedAt || item.createdAt)}
-                  </span>
-                </div>
+              {/* Timestamps */}
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground px-1">
+                <Clock className="h-3.5 w-3.5 text-blue-500 shrink-0" />
+                <span>Updated {fmtDate(item.updatedAt || item.createdAt)}</span>
               </div>
             </div>
           </div>
 
           {/* Technical Specifications Section */}
-          <div className="bg-background rounded-2xl border border-border/80 p-5 space-y-3">
-            <div className="flex items-center justify-between border-b border-border/60 pb-2.5">
-              <div className="flex items-center gap-2">
-                <Layers className="h-4 w-4 text-primary" />
-                <h4 className="font-display text-sm font-bold text-foreground">
-                  Technical Specifications
-                </h4>
+          {specsArr.length > 0 && (
+            <div className="bg-background rounded-2xl border border-border/80 p-5 space-y-3">
+              <div className="flex items-center justify-between border-b border-border/60 pb-2.5">
+                <div className="flex items-center gap-2">
+                  <Layers className="h-4 w-4 text-primary" />
+                  <h4 className="font-display text-sm font-bold text-foreground">
+                    Technical Specifications
+                  </h4>
+                </div>
+                <span className="text-[11px] text-muted-foreground font-medium">
+                  {specsArr.length} parameter{specsArr.length === 1 ? "" : "s"} defined
+                </span>
               </div>
-              <span className="text-[11px] text-muted-foreground font-medium">
-                {specsArr.length} parameter{specsArr.length === 1 ? "" : "s"} defined
-              </span>
-            </div>
 
-            {specsArr.length === 0 ? (
-              <p className="text-xs text-muted-foreground py-2 italic">
-                No specific technical parameters defined for this item.
-              </p>
-            ) : (
               <div className="rounded-xl border border-border/60 overflow-hidden divide-y divide-border/40 text-xs">
                 {specsArr.map((sp, idx) => (
                   <div
@@ -441,8 +377,8 @@ export default function ProductQuickViewModal({
                   </div>
                 ))}
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
 
         {/* Footer */}

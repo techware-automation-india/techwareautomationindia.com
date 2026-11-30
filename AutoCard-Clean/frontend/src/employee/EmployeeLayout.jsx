@@ -212,7 +212,7 @@ const EmployeeLayout = () => {
                   `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                     isActive
                       ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                      : "text-black dark:text-white hover:bg-secondary hover:text-black dark:hover:text-white"
                   }`
                 }
               >
@@ -226,7 +226,7 @@ const EmployeeLayout = () => {
       <div className="p-3 border-t border-border">
         <button
           onClick={handleLogout}
-          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
+          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-black dark:text-white hover:bg-destructive/10 hover:text-destructive transition-colors"
         >
           <LogOut className="h-4.5 w-4.5" /> Logout
         </button>
@@ -290,7 +290,11 @@ const EmployeeLayout = () => {
                 title="Track My Requests"
               >
                 <Bell className="h-5 w-5" />
-                
+                {empNotifications.length > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center shadow-sm">
+                    {empNotifications.length > 99 ? "99+" : empNotifications.length}
+                  </span>
+                )}
               </button>
 
               {notifOpen && (

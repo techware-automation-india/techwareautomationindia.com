@@ -1124,3 +1124,137 @@ Techware Automation India — HR Team
     return { success: false, error: err.message };
   }
 };
+
+/**
+ * Send immediate shortage alert email (for Urgent / Emergency requests)
+ */
+export const sendShortageAlertEmail = async ({
+  toEmails,
+  requestedBy,
+  urgency,
+  requestId,
+  items,
+}) => {
+  if (!Array.isArray(toEmails) || toEmails.length === 0 || !Array.isArray(items) || items.length === 0) {
+    return { success: false, skipped: true };
+  }
+  try {
+    const transporter = createTransporter();
+    const rowsHtml = items
+      .map(
+        (it) =>
+          `<tr>
+            <td style="padding:8px 12px;border:1px solid #e5e7eb;">${it.name}</td>
+            <td style="padding:8px 12px;border:1px solid #e5e7eb;text-align:center;">${it.requestedQty} ${it.unit || "Nos"}</td>
+            <td style="padding:8px 12px;border:1px solid #e5e7eb;text-align:center;">${it.availableQty} ${it.unit || "Nos"}</td>
+            <td style="padding:8px 12px;border:1px solid #e5e7eb;text-align:center;color:#dc2626;font-weight:bold;">${it.shortageQty} ${it.unit || "Nos"}</td>
+          </tr>`
+      )
+      .join("");
+
+    const info = await transporter.sendMail({
+      from: process.env.EMAIL_USER,
+      to: toEmails.join(", "),
+      subject: `[${String(urgency || "EMERGENCY").toUpperCase()}] Item Shortage Alert — Request #${String(requestId || "").slice(0, 8)}`,
+      html: `
+        <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:680px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
+          <div style="background:linear-gradient(135deg,#dc2626,#b91c1c);padding:20px 24px;color:#ffffff;">
+            <div style="font-size:12px;text-transform:uppercase;letter-spacing:1px;opacity:0.9;">Techware Automation India • Inventory Alert</div>
+            <h2 style="margin:6px 0 0;font-size:20px;font-weight:700;">Emergency Item Shortage Alert</h2>
+          </div>
+          <div style="padding:24px;">
+            <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:14px 16px;margin-bottom:18px;font-size:13px;color:#374151;line-height:1.6;">
+              <div><strong>Requested By:</strong> ${requestedBy || "Employee"}</div>
+              <div><strong>Urgency Level:</strong> <span style="color:#dc2626;font-weight:700;">${urgency || "Emergency"}</span></div>
+              <div><strong>Request ID:</strong> #${String(requestId || "").slice(0, 8)}</div>
+            </div>
+            <table style="width:100%;border-collapse:collapse;font-size:13px;">
+              <thead>
+                <tr style="background:#f9fafb;border-bottom:2px solid #e5e7eb;">
+                  <th style="padding:10px 12px;text-align:left;color:#374151;">Item Name</th>
+                  <th style="padding:10px 12px;text-align:center;color:#374151;">Requested</th>
+                  <th style="padding:10px 12px;text-align:center;color:#374151;">In Stock</th>
+                  <th style="padding:10px 12px;text-align:center;color:#dc2626;">Shortage</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+            <p style="margin-top:20px;font-size:12px;color:#6b7280;">
+              Please arrange restocking in Inventory at the earliest.
+            </p>
+          </div>
+        </div>
+      `,
+    });
+    console.log(`✅ [Email] Immediate shortage alert sent — ${info.messageId}`);
+    return { success: true, messageId: info.messageId };
+  } catch (err) {
+    console.error("❌ [Email] Immediate shortage alert failed:", err);
+    return { success: false, error: err.message };
+  }
+};
+
+/**
+ * Send daily 5:00 PM shortage digest email (for Normal urgency requests)
+ */
+export const sendDailyShortageDigestEmail = async ({ toEmails, shortages, dateLabel }) => {
+  if (!Array.isArray(toEmails) || toEmails.length === 0 || !Array.isArray(shortages) || shortages.length === 0) {
+    return { success: false, skipped: true };
+  }
+  try {
+    const transporter = createTransporter();
+    const rowsHtml = shortages
+      .map(
+        (s) =>
+          `<tr>
+            <td style="padding:8px 12px;border:1px solid #e5e7eb;">#${String(s.requestId || "").slice(0, 8)}</td>
+            <td style="padding:8px 12px;border:1px solid #e5e7eb;">${s.requestedBy || "Employee"}</td>
+            <td style="padding:8px 12px;border:1px solid #e5e7eb;">${s.name}</td>
+            <td style="padding:8px 12px;border:1px solid #e5e7eb;text-align:center;">${s.requestedQty} ${s.unit || "Nos"}</td>
+            <td style="padding:8px 12px;border:1px solid #e5e7eb;text-align:center;">${s.availableQty} ${s.unit || "Nos"}</td>
+            <td style="padding:8px 12px;border:1px solid #e5e7eb;text-align:center;color:#d97706;font-weight:bold;">${s.shortageQty} ${s.unit || "Nos"}</td>
+          </tr>`
+      )
+      .join("");
+
+    const info = await transporter.sendMail({
+      from: process.env.EMAIL_USER,
+      to: toEmails.join(", "),
+      subject: `Daily Item Shortage Summary (6:00 PM) — ${dateLabel || new Date().toLocaleDateString("en-IN")}`,
+      html: `
+        <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:740px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
+          <div style="background:linear-gradient(135deg,#1e293b,#0f172a);padding:20px 24px;color:#ffffff;">
+            <div style="font-size:12px;text-transform:uppercase;letter-spacing:1px;opacity:0.85;">Techware Automation India • Daily 6:00 PM Digest</div>
+            <h2 style="margin:6px 0 0;font-size:20px;font-weight:700;">Daily Item Shortage Summary</h2>
+          </div>
+          <div style="padding:24px;">
+            <p style="color:#4b5563;font-size:13px;margin:0 0 16px;">
+              Below are the pending item shortages as of <strong>${dateLabel || new Date().toLocaleDateString("en-IN")} (6:00 PM)</strong>:
+            </p>
+            <table style="width:100%;border-collapse:collapse;font-size:13px;">
+              <thead>
+                <tr style="background:#f9fafb;border-bottom:2px solid #e5e7eb;">
+                  <th style="padding:10px 12px;text-align:left;color:#374151;">Request</th>
+                  <th style="padding:10px 12px;text-align:left;color:#374151;">Requested By</th>
+                  <th style="padding:10px 12px;text-align:left;color:#374151;">Item Name</th>
+                  <th style="padding:10px 12px;text-align:center;color:#374151;">Requested</th>
+                  <th style="padding:10px 12px;text-align:center;color:#374151;">In Stock</th>
+                  <th style="padding:10px 12px;text-align:center;color:#d97706;">Shortage</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+            <p style="margin-top:20px;font-size:12px;color:#6b7280;">
+              This summary is sent daily at 6:00 PM until the items are restocked in Inventory.
+            </p>
+          </div>
+        </div>
+      `,
+    });
+    console.log(`✅ [Email] Daily 5 PM shortage digest sent — ${info.messageId}`);
+    return { success: true, messageId: info.messageId };
+  } catch (err) {
+    console.error("❌ [Email] Daily 5 PM shortage digest failed:", err);
+    return { success: false, error: err.message };
+  }
+};

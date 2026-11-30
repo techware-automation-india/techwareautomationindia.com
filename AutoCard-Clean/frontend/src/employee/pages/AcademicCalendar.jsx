@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CalendarDays, Loader2, Calendar, RefreshCw, Plus, X, History, ChevronRight, ShieldCheck } from "lucide-react";
+import { ArrowLeft, CalendarDays, Loader2, Calendar, RefreshCw, Plus, X, History, ChevronRight, ShieldCheck } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { apiGet } from "../../lib/api.js";
@@ -29,11 +29,11 @@ const isWeekendHoliday = (h) => {
 };
 
 const getHolidayTypeLabel = (h) => {
+  if (isWeekendHoliday(h)) return "Weekly Off";
   const type = (h?.holidayType || "").toUpperCase();
   if (type === "NATIONAL") return "National";
   if (type === "FESTIVAL") return "Festival";
   if (type === "OPTIONAL") return "Optional";
-  if (isWeekendHoliday(h)) return "Weekend";
   return "Company";
 };
 
@@ -41,7 +41,7 @@ const getHolidayBadgeClass = (h) => {
   const label = getHolidayTypeLabel(h);
   if (label === "National") return "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400";
   if (label === "Festival") return "bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-400";
-  if (label === "Weekend") return "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400";
+  if (label === "Weekly Off") return "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400";
   return "bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400";
 };
 
@@ -107,6 +107,15 @@ const AcademicCalendar = () => {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={() => navigate("/employee")}
+            className="p-2.5 rounded-xl border border-border bg-background hover:bg-secondary text-muted-foreground hover:text-foreground transition-all shrink-0 cursor-pointer shadow-xs"
+            aria-label="Back to Dashboard"
+            title="Back to Dashboard"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </button>
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
             <CalendarDays className="h-6 w-6 text-primary" />
           </div>
@@ -193,6 +202,20 @@ const AcademicCalendar = () => {
                       <span className="text-xs text-muted-foreground">Remaining</span>
                       <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{balance.remaining}</span>
                     </div>
+                    <div className="flex items-baseline justify-between pt-0.5">
+                      <span className="text-xs text-muted-foreground">Min Advance Notice</span>
+                      <span className="text-xs font-semibold text-foreground">
+                        {balance.minAdvanceNoticeDays ?? balance.leaveType?.minAdvanceNoticeDays ?? 0} days
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between pt-0.5">
+                      <span className="text-xs text-muted-foreground">Max Consecutive Days</span>
+                      <span className="text-xs font-semibold text-foreground">
+                        {balance.maxConsecutiveDays ?? balance.leaveType?.maxConsecutiveDays
+                          ? `${balance.maxConsecutiveDays ?? balance.leaveType?.maxConsecutiveDays} days`
+                          : "No limit"}
+                      </span>
+                    </div>
                   </div>
 
                   {/* Progress Bar */}
@@ -252,6 +275,12 @@ const AcademicCalendar = () => {
                   <span className="text-xs text-muted-foreground">Festival Holidays</span>
                   <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-400">
                     {allHolidaysList.filter((h) => (h.holidayType || "").toUpperCase() === "FESTIVAL" && !isWeekendHoliday(h)).length}
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between">
+                  <span className="text-xs text-muted-foreground">Weekly Off</span>
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
+                    {allHolidaysList.filter((h) => isWeekendHoliday(h)).length}
                   </span>
                 </div>
                 <div className="flex items-baseline justify-between pt-1">
@@ -331,7 +360,7 @@ const AcademicCalendar = () => {
                           {holiday.name}
                         </h3>
                       </div>
-                      {holiday.description && (
+                      {holiday.description && holiday.description !== "Weekly Sunday Holiday" && (
                         <p className="text-xs text-muted-foreground mt-0.5">
                           {holiday.description}
                         </p>
@@ -555,6 +584,16 @@ const AcademicCalendar = () => {
                 >
                   Festival ({allHolidaysList.filter((h) => (h.holidayType || "").toUpperCase() === "FESTIVAL" && !isWeekendHoliday(h)).length})
                 </button>
+                <button
+                  onClick={() => setHolidayTypeFilter("WEEKLY_OFF")}
+                  className={`text-xs px-3 py-1 rounded-lg font-medium transition-colors ${
+                    holidayTypeFilter === "WEEKLY_OFF"
+                      ? "bg-amber-600 text-white font-semibold"
+                      : "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 hover:bg-amber-200"
+                  }`}
+                >
+                  Weekly Off ({allHolidaysList.filter((h) => isWeekendHoliday(h)).length})
+                </button>
               </div>
               <span className="text-xs text-muted-foreground">Official Calendar</span>
             </div>
@@ -592,23 +631,24 @@ const AcademicCalendar = () => {
                           <span className="text-sm leading-none mt-0.5">
                             {String(hDate.getDate()).padStart(2, "0")}
                           </span>
+                          <span className="text-[8px] leading-none opacity-75 mt-0.5">
+                            {hDate.getFullYear()}
+                          </span>
                         </div>
                         <div>
-                          <h4 className="text-sm font-semibold text-foreground">{h.name}</h4>
-                          {h.description && (
+                          <h4 className="text-sm font-semibold text-foreground">
+                            {h.name === "Sunday Holiday" ? "Sunday" : h.name}
+                          </h4>
+                          {h.description && h.description !== "Weekly Sunday Holiday" && (
                             <p className="text-xs text-muted-foreground">{h.description}</p>
                           )}
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="px-2.5 py-1 rounded-full bg-secondary text-xs font-medium text-foreground">
-                          {dayName}
+                          {isWeekendHoliday(h) ? "Weekly Off" : dayName}
                         </span>
-                        {getHolidayTypeLabel(h) !== "Weekend" && (
-                          <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${getHolidayBadgeClass(h)}`}>
-                            {getHolidayTypeLabel(h)}
-                          </span>
-                        )}
+
                       </div>
                     </div>
                   );

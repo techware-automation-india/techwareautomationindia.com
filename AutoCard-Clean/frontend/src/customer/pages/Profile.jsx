@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
-import { UserCircle, Building2, Mail, Phone, MapPin, Edit2, Save, X } from "lucide-react";
-import { apiGet, apiPatch } from "../../lib/api.js";
+import CustomerBackButton from "../components/CustomerBackButton.jsx";
+import { UserCircle, Building2, Mail, Phone, MapPin, Lock, KeyRound, Loader2 } from "lucide-react";
+import { apiGet, apiPost } from "../../lib/api.js";
 import { toast } from "sonner";
 import { getAuthUser } from "../../lib/auth.js";
 
@@ -8,9 +9,12 @@ const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:4000";
 
 const Profile = () => {
   const [loading, setLoading] = useState(true);
-  const [editing, setEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [profile, setProfile] = useState(null);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [updatingPwd, setUpdatingPwd] = useState(false);
+  const [sendingReset, setSendingReset] = useState(false);
   const [formData, setFormData] = useState({
     fullName: "",
     companyName: "",
@@ -98,43 +102,15 @@ const Profile = () => {
       {/* Header */}
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-4">
+          <CustomerBackButton />
           <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center">
             <UserCircle className="h-6 w-6 text-primary" />
           </div>
           <div>
             <h1 className="font-display text-2xl font-bold">My Profile</h1>
-            <p className="text-sm text-muted-foreground">Manage your account information</p>
+            <p className="text-sm text-muted-foreground">View your account information</p>
           </div>
         </div>
-        
-        {!editing ? (
-          <button
-            onClick={handleEdit}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-border bg-background hover:bg-secondary transition-colors text-sm font-medium"
-          >
-            <Edit2 className="h-4 w-4" />
-            Edit Profile
-          </button>
-        ) : (
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleCancel}
-              disabled={saving}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-border bg-background hover:bg-secondary transition-colors text-sm font-medium disabled:opacity-50"
-            >
-              <X className="h-4 w-4" />
-              Cancel
-            </button>
-            <button
-              onClick={handleSave}
-              disabled={saving}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg cta-gradient text-white font-medium hover:opacity-90 transition-opacity text-sm disabled:opacity-50"
-            >
-              <Save className="h-4 w-4" />
-              {saving ? "Saving..." : "Save Changes"}
-            </button>
-          </div>
-        )}
       </div>
 
       {/* Profile Card */}
@@ -178,7 +154,7 @@ const Profile = () => {
                   name="fullName"
                   value={formData.fullName}
                   onChange={handleChange}
-                  disabled={!editing}
+                  disabled
                   className="w-full px-4 py-2 rounded-lg border border-border bg-background disabled:bg-secondary/50 disabled:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
               </div>
@@ -200,7 +176,7 @@ const Profile = () => {
                   name="phone"
                   value={formData.phone}
                   onChange={handleChange}
-                  disabled={!editing}
+                  disabled
                   placeholder="+1 234 567 8900"
                   className="w-full px-4 py-2 rounded-lg border border-border bg-background disabled:bg-secondary/50 disabled:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
@@ -213,7 +189,7 @@ const Profile = () => {
                   name="companyName"
                   value={formData.companyName}
                   onChange={handleChange}
-                  disabled={!editing}
+                  disabled
                   placeholder="Your company name"
                   className="w-full px-4 py-2 rounded-lg border border-border bg-background disabled:bg-secondary/50 disabled:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
@@ -232,7 +208,7 @@ const Profile = () => {
                   name="address"
                   value={formData.address}
                   onChange={handleChange}
-                  disabled={!editing}
+                  disabled
                   placeholder="Street address"
                   className="w-full px-4 py-2 rounded-lg border border-border bg-background disabled:bg-secondary/50 disabled:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
@@ -245,7 +221,7 @@ const Profile = () => {
                   name="city"
                   value={formData.city}
                   onChange={handleChange}
-                  disabled={!editing}
+                  disabled
                   placeholder="City"
                   className="w-full px-4 py-2 rounded-lg border border-border bg-background disabled:bg-secondary/50 disabled:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
@@ -258,7 +234,7 @@ const Profile = () => {
                   name="country"
                   value={formData.country}
                   onChange={handleChange}
-                  disabled={!editing}
+                  disabled
                   placeholder="Country"
                   className="w-full px-4 py-2 rounded-lg border border-border bg-background disabled:bg-secondary/50 disabled:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
@@ -313,6 +289,105 @@ const Profile = () => {
               </div>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Password Reset & Forgot Password */}
+      <div className="grid md:grid-cols-2 gap-6">
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!currentPassword || !newPassword || !confirmPassword) {
+              toast.error("Please fill in all password fields.");
+              return;
+            }
+            if (newPassword.length < 6) {
+              toast.error("New password must be at least 6 characters.");
+              return;
+            }
+            if (newPassword !== confirmPassword) {
+              toast.error("New password and confirm password do not match.");
+              return;
+            }
+            setUpdatingPwd(true);
+            try {
+              await apiPost("/auth/change-password", { currentPassword, newPassword });
+              toast.success("Password updated successfully!");
+              setCurrentPassword("");
+              setNewPassword("");
+              setConfirmPassword("");
+            } catch (err) {
+              toast.error(err.message || "Failed to update password.");
+            } finally {
+              setUpdatingPwd(false);
+            }
+          }}
+          className="rounded-2xl bg-background border border-border card-shadow p-6 space-y-4"
+        >
+          <div className="flex items-center gap-2.5">
+            <Lock className="h-5 w-5 text-primary" />
+            <h3 className="font-semibold text-base">Reset Password</h3>
+          </div>
+          <input
+            type="password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            placeholder="Current Password"
+            className="w-full px-4 py-2 rounded-lg border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+          <input
+            type="password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="New Password"
+            className="w-full px-4 py-2 rounded-lg border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+          <input
+            type="password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="Confirm New Password"
+            className="w-full px-4 py-2 rounded-lg border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+          <button
+            type="submit"
+            disabled={updatingPwd}
+            className="inline-flex items-center gap-2 px-5 py-2 rounded-lg cta-gradient text-white text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-50 cursor-pointer"
+          >
+            {updatingPwd && <Loader2 className="h-4 w-4 animate-spin" />}
+            {updatingPwd ? "Updating..." : "Reset Password"}
+          </button>
+        </form>
+
+        <div className="rounded-2xl bg-background border border-border card-shadow p-6 flex flex-col justify-between space-y-4">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2.5">
+              <KeyRound className="h-5 w-5 text-primary" />
+              <h3 className="font-semibold text-base">Forgot Password</h3>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Send a password reset link to your registered email ({profile.email}).
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={sendingReset}
+            onClick={async () => {
+              setSendingReset(true);
+              try {
+                await apiPost("/auth/forgot-password", { email: profile.email });
+                toast.success("Password reset instructions sent to your email.");
+              } catch (err) {
+                toast.error(err.message || "Failed to send password reset request.");
+              } finally {
+                setSendingReset(false);
+              }
+            }}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground text-sm font-medium transition-colors disabled:opacity-50 cursor-pointer w-fit"
+          >
+            {sendingReset && <Loader2 className="h-4 w-4 animate-spin" />}
+            {sendingReset ? "Sending..." : "Send Reset Link"}
+          </button>
         </div>
       </div>
     </div>

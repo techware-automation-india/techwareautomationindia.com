@@ -27,7 +27,6 @@ const employeeModules = [
   { key: "leave-policy", label: "Leave Policy & Holiday" },
   { key: "leave-policy-types", label: "Leave Policy" },
   { key: "leave-policy-holidays", label: "Holiday Calendar" },
-  { key: "academic-calendar", label: "Academic Calendar" },
   { key: "academic-holidays", label: "Academic Holidays" },
   { key: "holidays", label: "Holidays" },
   { key: "projects", label: "Projects" },

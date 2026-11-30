@@ -440,6 +440,7 @@ model EmployeeRequest {
   type        RequestType     @default(GENERAL)
   subject     String
   description String?         @db.Text
+  companyName String?
   status      RequestStatus   @default(PENDING)
 
   reviewedById String?
@@ -453,6 +454,21 @@ model EmployeeRequest {
   @@index([employeeId])
   @@index([status])
   @@map("employee_requests")
+}
+
+model SalesProduct {
+  id           String   @id @default(uuid())
+  productName  String
+  customerName String
+  quantity     Int      @default(1)
+  unitPrice    Float    @default(0)
+  salesPerson  String?
+  date         String
+  status       String   @default("Lead")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("sales_products")
 }
 // ===========================================================================
 // PROJECTS

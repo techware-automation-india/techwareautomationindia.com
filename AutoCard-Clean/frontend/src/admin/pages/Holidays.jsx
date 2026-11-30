@@ -424,15 +424,15 @@ const Holidays = () => {
                               <div className="text-sm text-muted-foreground">{getDayName(h.date)}</div>
                             </td>
                             <td className="px-4 py-3">
-                              <span className={`inline-flex px-2.5 py-1 rounded-full text-xs font-medium ${
-                                h.holidayType === "NATIONAL" 
-                                  ? "bg-green-100 text-green-700" 
-                                  : h.holidayType === "FESTIVAL"
-                                  ? "bg-purple-100 text-purple-700"
-                                  : "bg-blue-100 text-blue-700"
-                              }`}>
-                                {h.holidayType || "Optional"}
-                              </span>
+                              {h.holidayType && h.holidayType !== "OPTIONAL" && (
+                                <span className={`inline-flex px-2.5 py-1 rounded-full text-xs font-medium ${
+                                  h.holidayType === "NATIONAL" 
+                                    ? "bg-green-100 text-green-700" 
+                                    : "bg-purple-100 text-purple-700"
+                                }`}>
+                                  {h.holidayType}
+                                </span>
+                              )}
                             </td>
                             <td className="px-4 py-3">
                               <span className={`inline-flex px-2.5 py-1 rounded-full text-xs font-medium ${

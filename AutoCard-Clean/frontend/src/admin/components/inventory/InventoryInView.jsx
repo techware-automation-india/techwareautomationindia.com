@@ -1780,6 +1780,8 @@ const InventoryInView = ({ onBackToHub, assignedUsers: propAssignedUsers, curren
                               <img
                                 src={resolveImageUrl(item.photoUrl || item.img || item.url)}
                                 alt={item.name}
+                                loading="lazy"
+                                decoding="async"
                                 className="w-9 h-9 rounded-lg object-cover border border-border shadow-xs shrink-0"
                               />
                             ) : (

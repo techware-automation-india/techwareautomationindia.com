@@ -1,3 +1,4 @@
+import CustomerBackButton from "../components/CustomerBackButton.jsx";
 import { Bell, Check, Trash2 } from "lucide-react";
 
 const Notifications = () => {
@@ -42,6 +43,7 @@ const Notifications = () => {
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-4">
+          <CustomerBackButton />
           <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center">
             <Bell className="h-6 w-6 text-primary" />
           </div>

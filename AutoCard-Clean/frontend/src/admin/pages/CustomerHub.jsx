@@ -17,6 +17,13 @@ import {
   FolderKanban,
   LayoutGrid,
   BarChart3,
+  Factory,
+  ShieldCheck,
+  Headphones,
+  Box,
+  ClipboardCheck,
+  Bell,
+  TrendingUp,
 } from "lucide-react";
 import { apiGet } from "../../lib/api.js";
 
@@ -80,6 +87,16 @@ export const customerSubModules = [
     icon: Cog,
     accent: "text-slate-600 bg-slate-500/10 border-slate-500/20",
     badge: "Spares",
+  },
+  {
+    id: "customer-orders",
+    title: "Customer Orders",
+    category: "Contracts & Billing",
+    adminPath: "/admin/customer-orders",
+    description: "View all product orders placed by customers from the Product Catalog.",
+    icon: Box,
+    accent: "text-indigo-600 bg-indigo-500/10 border-indigo-500/20",
+    badge: "Orders",
   },
   {
     id: "documents",
@@ -203,85 +220,6 @@ const CustomerHub = () => {
               Central workspace for client onboarding, machinery assets, field service, and billing.
             </p>
           </div>
-        </div>
-
-        <Link
-          to="/admin/customer"
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 transition-all cursor-pointer shadow-xs shrink-0"
-        >
-          <UserPlus className="h-4 w-4" />
-          <span>Add New Customer</span>
-        </Link>
-      </div>
-
-      {/* KPI Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-4 rounded-xl border border-border bg-card flex items-center gap-3.5">
-          <div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-600">
-            <Users className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-muted-foreground">Total Customers</p>
-            <p className="text-xl font-bold">{loading ? "—" : stats.totalCustomers}</p>
-          </div>
-        </div>
-        <div className="p-4 rounded-xl border border-border bg-card flex items-center gap-3.5">
-          <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600">
-            <Building2 className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-muted-foreground">Registered Plants</p>
-            <p className="text-xl font-bold">{loading ? "—" : stats.companyCount}</p>
-          </div>
-        </div>
-        <div className="p-4 rounded-xl border border-border bg-card flex items-center gap-3.5">
-          <div className="p-2.5 rounded-xl bg-violet-500/10 text-violet-600">
-            <FolderKanban className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-muted-foreground">Active Projects</p>
-            <p className="text-xl font-bold">{loading ? "—" : stats.totalProjects}</p>
-          </div>
-        </div>
-        <div className="p-4 rounded-xl border border-border bg-card flex items-center gap-3.5">
-          <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-600">
-            <LayoutGrid className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-muted-foreground">Hub Modules</p>
-            <p className="text-xl font-bold">{customerSubModules.length}</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Search & Category Filter */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setActiveCategory(cat)}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
-                activeCategory === cat
-                  ? "bg-primary text-primary-foreground shadow-xs"
-                  : "bg-card border border-border text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
-
-        <div className="relative w-full md:w-72">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search modules..."
-            className="w-full pl-9 pr-4 py-2 rounded-xl border border-border bg-card text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
-          />
         </div>
       </div>
 

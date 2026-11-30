@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ClipboardList, Loader2, RefreshCw, Plus, Pencil, Trash2, AlertTriangle, X, ArrowLeft } from "lucide-react";
+import { ClipboardList, Loader2, RefreshCw, Plus, Pencil, Trash2, AlertTriangle, X, ArrowLeft, Users, Search } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { apiGet, apiPost, apiPut, apiDelete } from "../../lib/api.js";
@@ -30,6 +30,27 @@ const LeavePolicy = () => {
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [showEmpLeavesModal, setShowEmpLeavesModal] = useState(false);
+  const [empLeavesLoading, setEmpLeavesLoading] = useState(false);
+  const [empLeavesData, setEmpLeavesData] = useState({ year: null, leaveTypes: [], employees: [] });
+  const [empSearch, setEmpSearch] = useState("");
+
+  const openEmpLeavesModal = async () => {
+    setShowEmpLeavesModal(true);
+    setEmpLeavesLoading(true);
+    try {
+      const data = await apiGet("/leave/admin/employee-balances");
+      setEmpLeavesData({
+        year: data.year,
+        leaveTypes: data.leaveTypes || [],
+        employees: data.employees || [],
+      });
+    } catch (err) {
+      toast.error(err.message || "Failed to load employee leave list.");
+    } finally {
+      setEmpLeavesLoading(false);
+    }
+  };
 
   const load = async () => {
     try {
@@ -122,6 +143,171 @@ const LeavePolicy = () => {
     }
   };
 
+  if (showEmpLeavesModal) {
+    const filteredEmployees = empLeavesData.employees.filter((emp) => {
+      const q = empSearch.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        emp.name.toLowerCase().includes(q) ||
+        (emp.employeeId || "").toLowerCase().includes(q) ||
+        (emp.department || "").toLowerCase().includes(q)
+      );
+    });
+
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setShowEmpLeavesModal(false)}
+              className="rounded-lg border border-border p-2 text-muted-foreground hover:bg-secondary"
+              aria-label="Back to Leave Policy"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+            <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+              <Users className="h-6 w-6 text-primary" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2.5">
+                <h1 className="font-display text-2xl font-bold">All Employees Leave List</h1>
+                {empLeavesData.year && (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20">
+                    AY {empLeavesData.year}
+                  </span>
+                )}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Overview of used and remaining leave balances across all active leave types.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-background border border-border card-shadow overflow-hidden">
+          <div className="px-6 py-4 border-b border-border bg-secondary/20 flex flex-wrap items-center justify-between gap-3">
+            <div className="relative w-full sm:w-80">
+              <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={empSearch}
+                onChange={(e) => setEmpSearch(e.target.value)}
+                placeholder="Search by name, ID, or department..."
+                className="w-full pl-9 pr-3 py-2 rounded-lg border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {empLeavesData.leaveTypes.map((lt) => (
+                <span
+                  key={lt.id}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-background border border-border text-foreground"
+                >
+                  <span className="font-bold text-primary">{lt.code}</span>
+                  <span className="text-muted-foreground">({lt.daysPerYear}d)</span>
+                </span>
+              ))}
+              <span className="text-xs font-medium text-muted-foreground ml-1">
+                {filteredEmployees.length} employees
+              </span>
+            </div>
+          </div>
+
+          <div className="p-6">
+            {empLeavesLoading ? (
+              <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-3">
+                <Loader2 className="h-7 w-7 animate-spin text-primary" />
+                <span className="text-sm font-medium">Loading employee leave balances...</span>
+              </div>
+            ) : empLeavesData.leaveTypes.length === 0 ? (
+              <div className="text-center py-16 text-sm text-muted-foreground">
+                No active leave types found. Create a leave type first.
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-border bg-background">
+                <table className="w-full text-sm text-left border-collapse">
+                  <thead className="bg-gradient-to-b from-secondary/80 to-secondary/40 border-b-2 border-border">
+                    <tr className="divide-x divide-border/50">
+                      <th className="px-5 py-3.5 text-left whitespace-nowrap">
+                        <div className="text-xs font-bold uppercase tracking-wider text-foreground">Employee</div>
+                        <div className="text-[11px] font-normal text-muted-foreground mt-0.5">Name, ID &amp; Department</div>
+                      </th>
+                      {empLeavesData.leaveTypes.map((lt) => (
+                        <th key={lt.id} className="px-4 py-3.5 text-center whitespace-nowrap min-w-[140px]">
+                          <div className="inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 border border-primary/20">
+                            <span className="text-xs font-bold text-primary">{lt.code}</span>
+                            <span className="text-[11px] font-medium text-primary/75">• {lt.daysPerYear}d</span>
+                          </div>
+                          <div className="text-[11px] font-medium text-muted-foreground mt-1 truncate max-w-[130px] mx-auto" title={lt.name}>
+                            {lt.name}
+                          </div>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {filteredEmployees.map((emp) => {
+                      const initials = emp.name
+                        .split(" ")
+                        .map((n) => n[0])
+                        .slice(0, 2)
+                        .join("")
+                        .toUpperCase();
+                      return (
+                        <tr key={emp.id} className="hover:bg-secondary/25 transition-colors">
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <div className="flex items-center gap-3">
+                              <div className="w-8 h-8 rounded-full bg-primary/10 text-primary font-semibold text-xs flex items-center justify-center shrink-0">
+                                {initials || "U"}
+                              </div>
+                              <div>
+                                <div className="font-semibold text-foreground">{emp.name}</div>
+                                <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+                                  <span>{emp.employeeId}</span>
+                                  {emp.department && (
+                                    <>
+                                      <span>•</span>
+                                      <span className="text-foreground/70">{emp.department}</span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          {emp.balances.map((b) => {
+                            const pct = b.allocated > 0 ? Math.min(100, Math.round((b.used / b.allocated) * 100)) : 0;
+                            const barColor =
+                              pct >= 100 ? "bg-destructive" : pct >= 60 ? "bg-amber-500" : "bg-emerald-500";
+                            return (
+                              <td key={b.leaveTypeId} className="px-4 py-3.5 text-center whitespace-nowrap">
+                                <div className="inline-flex flex-col items-center w-24">
+                                  <div className="flex items-baseline gap-1">
+                                    <span className="font-bold text-foreground text-sm">{b.used}</span>
+                                    <span className="text-[11px] text-muted-foreground">used</span>
+                                  </div>
+                                  <div className="w-full h-1.5 rounded-full bg-secondary overflow-hidden my-1.5">
+                                    <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${pct}%` }} />
+                                  </div>
+                                  <div className="text-[11px] text-muted-foreground">
+                                    {b.remaining} / {b.allocated} left
+                                  </div>
+                                </div>
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-8 max-w-4xl">
       <div className="flex items-center gap-4">
@@ -135,6 +321,14 @@ const LeavePolicy = () => {
           <h1 className="font-display text-2xl font-bold">Leave Policy</h1>
           <p className="text-sm text-muted-foreground">Define leave types, annual allowances, and rules.</p>
         </div>
+        <button
+          type="button"
+          onClick={openEmpLeavesModal}
+          className="ml-auto inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 transition-colors shrink-0"
+        >
+          <Users className="h-4 w-4" />
+          Employee Leave List
+        </button>
       </div>
 
       {/* Create / edit form */}
@@ -315,6 +509,837 @@ const LeavePolicy = () => {
                 {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                 {deleting ? "Deleting..." : "Delete"}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showEmpLeavesModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={() => setShowEmpLeavesModal(false)}>
+          <div className="w-full max-w-6xl max-h-[88vh] flex flex-col rounded-2xl bg-background border border-border shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            {/* Modal Header */}
+            <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-border bg-gradient-to-r from-primary/5 via-background to-background">
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
+                  <Users className="h-5 w-5 text-primary" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2.5">
+                    <h3 className="font-display text-lg font-bold text-foreground">All Employees Leave List</h3>
+                    {empLeavesData.year && (
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20">
+                        AY {empLeavesData.year}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Overview of used and remaining leave balances across all active leave types
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowEmpLeavesModal(false)}
+                className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+                aria-label="Close"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Search & Leave Type Summary Bar */}
+            <div className="px-6 py-3.5 border-b border-border bg-secondary/20 flex flex-wrap items-center justify-between gap-3">
+              <div className="relative w-full sm:w-80">
+                <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={empSearch}
+                  onChange={(e) => setEmpSearch(e.target.value)}
+                  placeholder="Search by name, ID, or department..."
+                  className="w-full pl-9 pr-3 py-2 rounded-lg border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {empLeavesData.leaveTypes.map((lt) => (
+                  <span
+                    key={lt.id}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-background border border-border text-foreground"
+                  >
+                    <span className="font-bold text-primary">{lt.code}</span>
+                    <span className="text-muted-foreground">({lt.daysPerYear}d)</span>
+                  </span>
+                ))}
+                <span className="text-xs font-medium text-muted-foreground ml-1">
+                  {empLeavesData.employees.filter((emp) => {
+                    const q = empSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    if (showEmpLeavesModal) {
+    const filteredEmployees = empLeavesData.employees.filter((emp) => {
+      const q = empSearch.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        emp.name.toLowerCase().includes(q) ||
+        (emp.employeeId || "").toLowerCase().includes(q) ||
+        (emp.department || "").toLowerCase().includes(q)
+      );
+    });
+
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setShowEmpLeavesModal(false)}
+              className="rounded-lg border border-border p-2 text-muted-foreground hover:bg-secondary"
+              aria-label="Back to Leave Policy"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+            <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+              <Users className="h-6 w-6 text-primary" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2.5">
+                <h1 className="font-display text-2xl font-bold">All Employees Leave List</h1>
+                {empLeavesData.year && (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20">
+                    AY {empLeavesData.year}
+                  </span>
+                )}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Overview of used and remaining leave balances across all active leave types.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-background border border-border card-shadow overflow-hidden">
+          <div className="px-6 py-4 border-b border-border bg-secondary/20 flex flex-wrap items-center justify-between gap-3">
+            <div className="relative w-full sm:w-80">
+              <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={empSearch}
+                onChange={(e) => setEmpSearch(e.target.value)}
+                placeholder="Search by name, ID, or department..."
+                className="w-full pl-9 pr-3 py-2 rounded-lg border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {empLeavesData.leaveTypes.map((lt) => (
+                <span
+                  key={lt.id}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-background border border-border text-foreground"
+                >
+                  <span className="font-bold text-primary">{lt.code}</span>
+                  <span className="text-muted-foreground">({lt.daysPerYear}d)</span>
+                </span>
+              ))}
+              <span className="text-xs font-medium text-muted-foreground ml-1">
+                {filteredEmployees.length} employees
+              </span>
+            </div>
+          </div>
+
+          <div className="p-6">
+            {empLeavesLoading ? (
+              <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-3">
+                <Loader2 className="h-7 w-7 animate-spin text-primary" />
+                <span className="text-sm font-medium">Loading employee leave balances...</span>
+              </div>
+            ) : empLeavesData.leaveTypes.length === 0 ? (
+              <div className="text-center py-16 text-sm text-muted-foreground">
+                No active leave types found. Create a leave type first.
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-border bg-background">
+                <table className="w-full text-sm text-left border-collapse">
+                  <thead className="bg-gradient-to-b from-secondary/80 to-secondary/40 border-b-2 border-border">
+                    <tr className="divide-x divide-border/50">
+                      <th className="px-5 py-3.5 text-left whitespace-nowrap">
+                        <div className="text-xs font-bold uppercase tracking-wider text-foreground">Employee</div>
+                        <div className="text-[11px] font-normal text-muted-foreground mt-0.5">Name, ID &amp; Department</div>
+                      </th>
+                      {empLeavesData.leaveTypes.map((lt) => (
+                        <th key={lt.id} className="px-4 py-3.5 text-center whitespace-nowrap min-w-[140px]">
+                          <div className="inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 border border-primary/20">
+                            <span className="text-xs font-bold text-primary">{lt.code}</span>
+                            <span className="text-[11px] font-medium text-primary/75">• {lt.daysPerYear}d</span>
+                          </div>
+                          <div className="text-[11px] font-medium text-muted-foreground mt-1 truncate max-w-[130px] mx-auto" title={lt.name}>
+                            {lt.name}
+                          </div>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {filteredEmployees.map((emp) => {
+                      const initials = emp.name
+                        .split(" ")
+                        .map((n) => n[0])
+                        .slice(0, 2)
+                        .join("")
+                        .toUpperCase();
+                      return (
+                        <tr key={emp.id} className="hover:bg-secondary/25 transition-colors">
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <div className="flex items-center gap-3">
+                              <div className="w-8 h-8 rounded-full bg-primary/10 text-primary font-semibold text-xs flex items-center justify-center shrink-0">
+                                {initials || "U"}
+                              </div>
+                              <div>
+                                <div className="font-semibold text-foreground">{emp.name}</div>
+                                <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+                                  <span>{emp.employeeId}</span>
+                                  {emp.department && (
+                                    <>
+                                      <span>•</span>
+                                      <span className="text-foreground/70">{emp.department}</span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          {emp.balances.map((b) => {
+                            const pct = b.allocated > 0 ? Math.min(100, Math.round((b.used / b.allocated) * 100)) : 0;
+                            const barColor =
+                              pct >= 100 ? "bg-destructive" : pct >= 60 ? "bg-amber-500" : "bg-emerald-500";
+                            return (
+                              <td key={b.leaveTypeId} className="px-4 py-3.5 text-center whitespace-nowrap">
+                                <div className="inline-flex flex-col items-center w-24">
+                                  <div className="flex items-baseline gap-1">
+                                    <span className="font-bold text-foreground text-sm">{b.used}</span>
+                                    <span className="text-[11px] text-muted-foreground">used</span>
+                                  </div>
+                                  <div className="w-full h-1.5 rounded-full bg-secondary overflow-hidden my-1.5">
+                                    <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${pct}%` }} />
+                                  </div>
+                                  <div className="text-[11px] text-muted-foreground">
+                                    {b.remaining} / {b.allocated} left
+                                  </div>
+                                </div>
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+                      emp.name.toLowerCase().includes(q) ||
+                      (emp.employeeId || "").toLowerCase().includes(q) ||
+                      (emp.department || "").toLowerCase().includes(q)
+                    );
+                  }).length}{" "}
+                  employees
+                </span>
+              </div>
+            </div>
+
+            {/* Table Body */}
+            <div className="flex-1 overflow-auto p-6">
+              {empLeavesLoading ? (
+                <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-3">
+                  <Loader2 className="h-7 w-7 animate-spin text-primary" />
+                  <span className="text-sm font-medium">Loading employee leave balances...</span>
+                </div>
+              ) : empLeavesData.leaveTypes.length === 0 ? (
+                <div className="text-center py-16 text-sm text-muted-foreground">
+                  No active leave types found. Create a leave type first.
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-xl border border-border bg-background">
+                  <table className="w-full text-sm text-left border-collapse">
+                    <thead className="bg-secondary/60 text-xs uppercase text-muted-foreground border-b border-border sticky top-0 z-10">
+                      <tr>
+                        <th className="px-4 py-3.5 font-semibold whitespace-nowrap sticky left-0 bg-secondary/95 backdrop-blur-xs z-20 border-r border-border/60">
+                          Employee
+                        </th>
+                        {empLeavesData.leaveTypes.map((lt) => (
+                          <th key={lt.id} className="px-4 py-3.5 font-semibold text-center whitespace-nowrap min-w-[130px]">
+                            <div className="inline-flex items-center gap-1.5">
+                              <span className="px-2 py-0.5 rounded bg-primary/10 text-primary font-bold text-xs">{lt.code}</span>
+                            </div>
+                            <div className="text-[11px] font-normal normal-case text-muted-foreground mt-1">{lt.name}</div>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {empLeavesData.employees
+                        .filter((emp) => {
+                          const q = empSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          if (showEmpLeavesModal) {
+    const filteredEmployees = empLeavesData.employees.filter((emp) => {
+      const q = empSearch.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        emp.name.toLowerCase().includes(q) ||
+        (emp.employeeId || "").toLowerCase().includes(q) ||
+        (emp.department || "").toLowerCase().includes(q)
+      );
+    });
+
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setShowEmpLeavesModal(false)}
+              className="rounded-lg border border-border p-2 text-muted-foreground hover:bg-secondary"
+              aria-label="Back to Leave Policy"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+            <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+              <Users className="h-6 w-6 text-primary" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2.5">
+                <h1 className="font-display text-2xl font-bold">All Employees Leave List</h1>
+                {empLeavesData.year && (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20">
+                    AY {empLeavesData.year}
+                  </span>
+                )}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Overview of used and remaining leave balances across all active leave types.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-background border border-border card-shadow overflow-hidden">
+          <div className="px-6 py-4 border-b border-border bg-secondary/20 flex flex-wrap items-center justify-between gap-3">
+            <div className="relative w-full sm:w-80">
+              <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={empSearch}
+                onChange={(e) => setEmpSearch(e.target.value)}
+                placeholder="Search by name, ID, or department..."
+                className="w-full pl-9 pr-3 py-2 rounded-lg border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {empLeavesData.leaveTypes.map((lt) => (
+                <span
+                  key={lt.id}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-background border border-border text-foreground"
+                >
+                  <span className="font-bold text-primary">{lt.code}</span>
+                  <span className="text-muted-foreground">({lt.daysPerYear}d)</span>
+                </span>
+              ))}
+              <span className="text-xs font-medium text-muted-foreground ml-1">
+                {filteredEmployees.length} employees
+              </span>
+            </div>
+          </div>
+
+          <div className="p-6">
+            {empLeavesLoading ? (
+              <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-3">
+                <Loader2 className="h-7 w-7 animate-spin text-primary" />
+                <span className="text-sm font-medium">Loading employee leave balances...</span>
+              </div>
+            ) : empLeavesData.leaveTypes.length === 0 ? (
+              <div className="text-center py-16 text-sm text-muted-foreground">
+                No active leave types found. Create a leave type first.
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-border bg-background">
+                <table className="w-full text-sm text-left border-collapse">
+                  <thead className="bg-gradient-to-b from-secondary/80 to-secondary/40 border-b-2 border-border">
+                    <tr className="divide-x divide-border/50">
+                      <th className="px-5 py-3.5 text-left whitespace-nowrap">
+                        <div className="text-xs font-bold uppercase tracking-wider text-foreground">Employee</div>
+                        <div className="text-[11px] font-normal text-muted-foreground mt-0.5">Name, ID &amp; Department</div>
+                      </th>
+                      {empLeavesData.leaveTypes.map((lt) => (
+                        <th key={lt.id} className="px-4 py-3.5 text-center whitespace-nowrap min-w-[140px]">
+                          <div className="inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 border border-primary/20">
+                            <span className="text-xs font-bold text-primary">{lt.code}</span>
+                            <span className="text-[11px] font-medium text-primary/75">• {lt.daysPerYear}d</span>
+                          </div>
+                          <div className="text-[11px] font-medium text-muted-foreground mt-1 truncate max-w-[130px] mx-auto" title={lt.name}>
+                            {lt.name}
+                          </div>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {filteredEmployees.map((emp) => {
+                      const initials = emp.name
+                        .split(" ")
+                        .map((n) => n[0])
+                        .slice(0, 2)
+                        .join("")
+                        .toUpperCase();
+                      return (
+                        <tr key={emp.id} className="hover:bg-secondary/25 transition-colors">
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <div className="flex items-center gap-3">
+                              <div className="w-8 h-8 rounded-full bg-primary/10 text-primary font-semibold text-xs flex items-center justify-center shrink-0">
+                                {initials || "U"}
+                              </div>
+                              <div>
+                                <div className="font-semibold text-foreground">{emp.name}</div>
+                                <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+                                  <span>{emp.employeeId}</span>
+                                  {emp.department && (
+                                    <>
+                                      <span>•</span>
+                                      <span className="text-foreground/70">{emp.department}</span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          {emp.balances.map((b) => {
+                            const pct = b.allocated > 0 ? Math.min(100, Math.round((b.used / b.allocated) * 100)) : 0;
+                            const barColor =
+                              pct >= 100 ? "bg-destructive" : pct >= 60 ? "bg-amber-500" : "bg-emerald-500";
+                            return (
+                              <td key={b.leaveTypeId} className="px-4 py-3.5 text-center whitespace-nowrap">
+                                <div className="inline-flex flex-col items-center w-24">
+                                  <div className="flex items-baseline gap-1">
+                                    <span className="font-bold text-foreground text-sm">{b.used}</span>
+                                    <span className="text-[11px] text-muted-foreground">used</span>
+                                  </div>
+                                  <div className="w-full h-1.5 rounded-full bg-secondary overflow-hidden my-1.5">
+                                    <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${pct}%` }} />
+                                  </div>
+                                  <div className="text-[11px] text-muted-foreground">
+                                    {b.remaining} / {b.allocated} left
+                                  </div>
+                                </div>
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+                            emp.name.toLowerCase().includes(q) ||
+                            (emp.employeeId || "").toLowerCase().includes(q) ||
+                            (emp.department || "").toLowerCase().includes(q)
+                          );
+                        })
+                        .map((emp) => {
+                          const initials = emp.name
+                            .split(" ")
+                            .map((n) => n[0])
+                            .slice(0, 2)
+                            .join("")
+                            .toUpperCase();
+                          if (showEmpLeavesModal) {
+    const filteredEmployees = empLeavesData.employees.filter((emp) => {
+      const q = empSearch.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        emp.name.toLowerCase().includes(q) ||
+        (emp.employeeId || "").toLowerCase().includes(q) ||
+        (emp.department || "").toLowerCase().includes(q)
+      );
+    });
+
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setShowEmpLeavesModal(false)}
+              className="rounded-lg border border-border p-2 text-muted-foreground hover:bg-secondary"
+              aria-label="Back to Leave Policy"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+            <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+              <Users className="h-6 w-6 text-primary" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2.5">
+                <h1 className="font-display text-2xl font-bold">All Employees Leave List</h1>
+                {empLeavesData.year && (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20">
+                    AY {empLeavesData.year}
+                  </span>
+                )}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Overview of used and remaining leave balances across all active leave types.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-background border border-border card-shadow overflow-hidden">
+          <div className="px-6 py-4 border-b border-border bg-secondary/20 flex flex-wrap items-center justify-between gap-3">
+            <div className="relative w-full sm:w-80">
+              <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={empSearch}
+                onChange={(e) => setEmpSearch(e.target.value)}
+                placeholder="Search by name, ID, or department..."
+                className="w-full pl-9 pr-3 py-2 rounded-lg border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {empLeavesData.leaveTypes.map((lt) => (
+                <span
+                  key={lt.id}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-background border border-border text-foreground"
+                >
+                  <span className="font-bold text-primary">{lt.code}</span>
+                  <span className="text-muted-foreground">({lt.daysPerYear}d)</span>
+                </span>
+              ))}
+              <span className="text-xs font-medium text-muted-foreground ml-1">
+                {filteredEmployees.length} employees
+              </span>
+            </div>
+          </div>
+
+          <div className="p-6">
+            {empLeavesLoading ? (
+              <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-3">
+                <Loader2 className="h-7 w-7 animate-spin text-primary" />
+                <span className="text-sm font-medium">Loading employee leave balances...</span>
+              </div>
+            ) : empLeavesData.leaveTypes.length === 0 ? (
+              <div className="text-center py-16 text-sm text-muted-foreground">
+                No active leave types found. Create a leave type first.
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-border bg-background">
+                <table className="w-full text-sm text-left border-collapse">
+                  <thead className="bg-gradient-to-b from-secondary/80 to-secondary/40 border-b-2 border-border">
+                    <tr className="divide-x divide-border/50">
+                      <th className="px-5 py-3.5 text-left whitespace-nowrap">
+                        <div className="text-xs font-bold uppercase tracking-wider text-foreground">Employee</div>
+                        <div className="text-[11px] font-normal text-muted-foreground mt-0.5">Name, ID &amp; Department</div>
+                      </th>
+                      {empLeavesData.leaveTypes.map((lt) => (
+                        <th key={lt.id} className="px-4 py-3.5 text-center whitespace-nowrap min-w-[140px]">
+                          <div className="inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 border border-primary/20">
+                            <span className="text-xs font-bold text-primary">{lt.code}</span>
+                            <span className="text-[11px] font-medium text-primary/75">• {lt.daysPerYear}d</span>
+                          </div>
+                          <div className="text-[11px] font-medium text-muted-foreground mt-1 truncate max-w-[130px] mx-auto" title={lt.name}>
+                            {lt.name}
+                          </div>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {filteredEmployees.map((emp) => {
+                      const initials = emp.name
+                        .split(" ")
+                        .map((n) => n[0])
+                        .slice(0, 2)
+                        .join("")
+                        .toUpperCase();
+                      return (
+                        <tr key={emp.id} className="hover:bg-secondary/25 transition-colors">
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <div className="flex items-center gap-3">
+                              <div className="w-8 h-8 rounded-full bg-primary/10 text-primary font-semibold text-xs flex items-center justify-center shrink-0">
+                                {initials || "U"}
+                              </div>
+                              <div>
+                                <div className="font-semibold text-foreground">{emp.name}</div>
+                                <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+                                  <span>{emp.employeeId}</span>
+                                  {emp.department && (
+                                    <>
+                                      <span>•</span>
+                                      <span className="text-foreground/70">{emp.department}</span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          {emp.balances.map((b) => {
+                            const pct = b.allocated > 0 ? Math.min(100, Math.round((b.used / b.allocated) * 100)) : 0;
+                            const barColor =
+                              pct >= 100 ? "bg-destructive" : pct >= 60 ? "bg-amber-500" : "bg-emerald-500";
+                            return (
+                              <td key={b.leaveTypeId} className="px-4 py-3.5 text-center whitespace-nowrap">
+                                <div className="inline-flex flex-col items-center w-24">
+                                  <div className="flex items-baseline gap-1">
+                                    <span className="font-bold text-foreground text-sm">{b.used}</span>
+                                    <span className="text-[11px] text-muted-foreground">used</span>
+                                  </div>
+                                  <div className="w-full h-1.5 rounded-full bg-secondary overflow-hidden my-1.5">
+                                    <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${pct}%` }} />
+                                  </div>
+                                  <div className="text-[11px] text-muted-foreground">
+                                    {b.remaining} / {b.allocated} left
+                                  </div>
+                                </div>
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+                            <tr key={emp.id} className="hover:bg-secondary/25 transition-colors group">
+                              <td className="px-4 py-3.5 whitespace-nowrap sticky left-0 bg-background group-hover:bg-secondary/25 z-10 border-r border-border/60">
+                                <div className="flex items-center gap-3">
+                                  <div className="w-8 h-8 rounded-full bg-primary/10 text-primary font-semibold text-xs flex items-center justify-center shrink-0">
+                                    {initials || "U"}
+                                  </div>
+                                  <div>
+                                    <div className="font-semibold text-foreground">{emp.name}</div>
+                                    <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+                                      <span>{emp.employeeId}</span>
+                                      {emp.department && (
+                                        <>
+                                          <span>•</span>
+                                          <span className="text-foreground/70">{emp.department}</span>
+                                        </>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                              </td>
+                              {emp.balances.map((b) => {
+                                const pct = b.allocated > 0 ? Math.min(100, Math.round((b.used / b.allocated) * 100)) : 0;
+                                const barColor =
+                                  pct >= 100 ? "bg-destructive" : pct >= 60 ? "bg-amber-500" : "bg-emerald-500";
+                                if (showEmpLeavesModal) {
+    const filteredEmployees = empLeavesData.employees.filter((emp) => {
+      const q = empSearch.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        emp.name.toLowerCase().includes(q) ||
+        (emp.employeeId || "").toLowerCase().includes(q) ||
+        (emp.department || "").toLowerCase().includes(q)
+      );
+    });
+
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setShowEmpLeavesModal(false)}
+              className="rounded-lg border border-border p-2 text-muted-foreground hover:bg-secondary"
+              aria-label="Back to Leave Policy"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+            <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+              <Users className="h-6 w-6 text-primary" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2.5">
+                <h1 className="font-display text-2xl font-bold">All Employees Leave List</h1>
+                {empLeavesData.year && (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20">
+                    AY {empLeavesData.year}
+                  </span>
+                )}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Overview of used and remaining leave balances across all active leave types.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-background border border-border card-shadow overflow-hidden">
+          <div className="px-6 py-4 border-b border-border bg-secondary/20 flex flex-wrap items-center justify-between gap-3">
+            <div className="relative w-full sm:w-80">
+              <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={empSearch}
+                onChange={(e) => setEmpSearch(e.target.value)}
+                placeholder="Search by name, ID, or department..."
+                className="w-full pl-9 pr-3 py-2 rounded-lg border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {empLeavesData.leaveTypes.map((lt) => (
+                <span
+                  key={lt.id}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-background border border-border text-foreground"
+                >
+                  <span className="font-bold text-primary">{lt.code}</span>
+                  <span className="text-muted-foreground">({lt.daysPerYear}d)</span>
+                </span>
+              ))}
+              <span className="text-xs font-medium text-muted-foreground ml-1">
+                {filteredEmployees.length} employees
+              </span>
+            </div>
+          </div>
+
+          <div className="p-6">
+            {empLeavesLoading ? (
+              <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-3">
+                <Loader2 className="h-7 w-7 animate-spin text-primary" />
+                <span className="text-sm font-medium">Loading employee leave balances...</span>
+              </div>
+            ) : empLeavesData.leaveTypes.length === 0 ? (
+              <div className="text-center py-16 text-sm text-muted-foreground">
+                No active leave types found. Create a leave type first.
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-border bg-background">
+                <table className="w-full text-sm text-left border-collapse">
+                  <thead className="bg-gradient-to-b from-secondary/80 to-secondary/40 border-b-2 border-border">
+                    <tr className="divide-x divide-border/50">
+                      <th className="px-5 py-3.5 text-left whitespace-nowrap">
+                        <div className="text-xs font-bold uppercase tracking-wider text-foreground">Employee</div>
+                        <div className="text-[11px] font-normal text-muted-foreground mt-0.5">Name, ID &amp; Department</div>
+                      </th>
+                      {empLeavesData.leaveTypes.map((lt) => (
+                        <th key={lt.id} className="px-4 py-3.5 text-center whitespace-nowrap min-w-[140px]">
+                          <div className="inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 border border-primary/20">
+                            <span className="text-xs font-bold text-primary">{lt.code}</span>
+                            <span className="text-[11px] font-medium text-primary/75">• {lt.daysPerYear}d</span>
+                          </div>
+                          <div className="text-[11px] font-medium text-muted-foreground mt-1 truncate max-w-[130px] mx-auto" title={lt.name}>
+                            {lt.name}
+                          </div>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {filteredEmployees.map((emp) => {
+                      const initials = emp.name
+                        .split(" ")
+                        .map((n) => n[0])
+                        .slice(0, 2)
+                        .join("")
+                        .toUpperCase();
+                      return (
+                        <tr key={emp.id} className="hover:bg-secondary/25 transition-colors">
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <div className="flex items-center gap-3">
+                              <div className="w-8 h-8 rounded-full bg-primary/10 text-primary font-semibold text-xs flex items-center justify-center shrink-0">
+                                {initials || "U"}
+                              </div>
+                              <div>
+                                <div className="font-semibold text-foreground">{emp.name}</div>
+                                <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+                                  <span>{emp.employeeId}</span>
+                                  {emp.department && (
+                                    <>
+                                      <span>•</span>
+                                      <span className="text-foreground/70">{emp.department}</span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          {emp.balances.map((b) => {
+                            const pct = b.allocated > 0 ? Math.min(100, Math.round((b.used / b.allocated) * 100)) : 0;
+                            const barColor =
+                              pct >= 100 ? "bg-destructive" : pct >= 60 ? "bg-amber-500" : "bg-emerald-500";
+                            return (
+                              <td key={b.leaveTypeId} className="px-4 py-3.5 text-center whitespace-nowrap">
+                                <div className="inline-flex flex-col items-center w-24">
+                                  <div className="flex items-baseline gap-1">
+                                    <span className="font-bold text-foreground text-sm">{b.used}</span>
+                                    <span className="text-[11px] text-muted-foreground">used</span>
+                                  </div>
+                                  <div className="w-full h-1.5 rounded-full bg-secondary overflow-hidden my-1.5">
+                                    <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${pct}%` }} />
+                                  </div>
+                                  <div className="text-[11px] text-muted-foreground">
+                                    {b.remaining} / {b.allocated} left
+                                  </div>
+                                </div>
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+                                  <td key={b.leaveTypeId} className="px-4 py-3.5 text-center whitespace-nowrap">
+                                    <div className="inline-flex flex-col items-center w-24">
+                                      <div className="flex items-baseline gap-1">
+                                        <span className="font-bold text-foreground text-sm">{b.used}</span>
+                                        <span className="text-[11px] text-muted-foreground">used</span>
+                                      </div>
+                                      <div className="w-full h-1.5 rounded-full bg-secondary overflow-hidden my-1.5">
+                                        <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${pct}%` }} />
+                                      </div>
+                                      <div className="text-[11px] text-muted-foreground">
+                                        {b.remaining} / {b.allocated} left
+                                      </div>
+                                    </div>
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          );
+                        })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           </div>
         </div>

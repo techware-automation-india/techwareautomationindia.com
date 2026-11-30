@@ -21,7 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { apiGet, apiPost } from "../../lib/api.js";
+import { apiGet, apiPost, apiPatch } from "../../lib/api.js";
 import { getAuthUser } from "../../lib/auth.js";
 import { hasModuleAccess } from "../../lib/permissions.js";
 
@@ -1151,6 +1151,7 @@ export default function RequestToolsInventory() {
       const descriptionLines = [
         `Action Type: ${form.actionType.toUpperCase()}`,
         `Category: ${form.category}`,
+        form.companyName ? `Company Name: ${form.companyName.trim()}` : null,
         effectiveProjectName ? `Project Name: ${effectiveProjectName}` : null,
         effectiveProjectCode ? `Project Code: ${effectiveProjectCode}` : null,
       ];
@@ -1180,8 +1181,21 @@ export default function RequestToolsInventory() {
         `Purpose / Work Details / Remarks: ${form.reason.trim()}`
       );
 
+      if (editingRequestId) {
+        await apiPatch(`/requests/${editingRequestId}`, {
+          projectName: form.projectName || form.companyName || "",
+          companyName: form.companyName || "",
+          reason: form.reason || "",
+          items,
+        });
+        setEditingRequestId(null);
+        toast.success("Request updated successfully!");
+        navigate("/employee/requests/track", { replace: true });
+        return;
+      }
       await apiPost("/requests", {
         type: "EQUIPMENT",
+        companyName: form.companyName || "",
         subject,
         description: descriptionLines.filter(Boolean).join("\n"),
       });
@@ -1214,6 +1228,152 @@ export default function RequestToolsInventory() {
       </div>
     );
   }
+
+  const [rolePerms, setRolePerms] = useState(() => getAuthUser()?.permissions || {});
+  const [editingRequestId, setEditingRequestId] = useState(null);
+
+  useEffect(() => {
+    const editReq = location.state?.editRequest;
+    if (!editReq) {
+      setEditingRequestId(null);
+      return;
+    }
+    setEditingRequestId(editReq.id);
+
+    let parsedItems = [];
+    if (Array.isArray(editReq.items)) {
+      parsedItems = editReq.items;
+    } else if (typeof editReq.items === "string") {
+      try {
+        const p = JSON.parse(editReq.items);
+        if (Array.isArray(p)) parsedItems = p;
+      } catch {}
+    }
+
+    const desc = String(editReq.description || "");
+    const actionMatch = desc.match(/Action Type:\s*(TAKING|RETURN)/i);
+    const resolvedAction = actionMatch
+      ? actionMatch[1].toUpperCase() === "RETURN"
+        ? "Return"
+        : "Taking"
+      : "Taking";
+    const catMatch = desc.match(/(?:Request Category|Category):\s*([^\n|]+)/i);
+    const projMatch = desc.match(/(?:Project Name|Company Name):\s*([^\n|]+)/i);
+    const remarksMatch = desc.match(/(?:Purpose \/ Work Details \/ Remarks|Remarks):\s*([\s\S]+)/i);
+    const resolvedCat = editReq.category || (catMatch ? catMatch[1].trim() : "");
+    const resolvedProj = editReq.companyName || editReq.projectName || (projMatch ? projMatch[1].trim() : "");
+
+    if (parsedItems.length === 0) {
+      const itemNameMatch = desc.match(/Item Name:\s*([^\n|]+)/i);
+      const codeMatch = desc.match(/Product ID:\s*([^\n|]+)/i);
+      const qtyMatch = desc.match(/Quantity:\s*(\d+)/i);
+      const unitMatch = desc.match(/Unit:\s*([^\n|]+)/i);
+      if (itemNameMatch || codeMatch) {
+        parsedItems = [
+          {
+            name: itemNameMatch ? itemNameMatch[1].trim() : "",
+            code: codeMatch ? codeMatch[1].trim() : "",
+            quantity: qtyMatch ? Number(qtyMatch[1]) : 1,
+            unit: unitMatch ? unitMatch[1].trim() : "Nos",
+          },
+        ];
+      }
+    }
+
+    setForm((prev) => {
+      const existingComps = prev._customCompanies || [];
+      const nextComps =
+        resolvedProj && !existingComps.includes(resolvedProj)
+          ? [resolvedProj, ...existingComps]
+          : existingComps;
+      return {
+        ...prev,
+        actionType: resolvedAction,
+        category: resolvedCat || prev.category,
+        projectName: resolvedProj,
+        companyName: resolvedProj,
+        _customCompanies: nextComps,
+        reason: editReq.reason || (remarksMatch ? remarksMatch[1].trim() : desc),
+      };
+    });
+    if (parsedItems.length > 0) {
+      setItems(
+        parsedItems.map((it) => {
+          const matchedInv = inventoryItems.find(
+            (inv) =>
+              (it.code && (inv.code === it.code || inv.sku === it.code)) ||
+              (it.name && inv.name?.toLowerCase() === it.name.toLowerCase())
+          );
+          let l1 = it.level1Id || "";
+          let l2 = it.level2Id || "";
+          let l3 = it.level3Id || "";
+          let l4 = it.level4Id || "";
+          if (matchedInv?.categoryId && adminCategoriesList.length > 0) {
+            const chain = [];
+            let curr = adminCategoriesList.find((c) => c.id === matchedInv.categoryId);
+            while (curr) {
+              chain.unshift(curr.id);
+              curr = curr.parentId ? adminCategoriesList.find((c) => c.id === curr.parentId) : null;
+            }
+            l1 = chain[0] || l1;
+            l2 = chain[1] || l2;
+            l3 = chain[2] || l3;
+            l4 = chain[3] || l4;
+          }
+          return {
+            ...it,
+            id: it.id || Date.now() + Math.random(),
+            name: matchedInv?.name || it.name || "",
+            itemName: matchedInv?.name || it.itemName || it.name || "",
+            code: matchedInv?.code || it.code || "",
+            productCode: matchedInv?.code || it.productCode || it.code || "",
+            selectedProducts: [
+              {
+                id: matchedInv?.id,
+                code: matchedInv?.code || it.productCode || it.code || "",
+                name: matchedInv?.name || it.itemName || it.name || "",
+                quantity: it.quantity || 1,
+                unit: matchedInv?.unit || it.unit || "Nos",
+              },
+            ],
+            quantity: it.quantity || 1,
+            unit: matchedInv?.unit || it.unit || "Nos",
+            level1Id: l1,
+            level2Id: l2,
+            level3Id: l3,
+            level4Id: l4,
+          };
+        })
+      );
+    }
+  }, [location.state, inventoryItems, adminCategoriesList]);
+
+  useEffect(() => {
+    const authUser = getAuthUser();
+    if (!authUser || authUser.role === "ADMIN") return;
+    apiGet("/roles-access/me/permissions")
+      .then((res) => {
+        if (res?.permissions) setRolePerms(res.permissions);
+      })
+      .catch(() => {});
+  }, []);
+
+  const hasGranularRequestPerms = Boolean(
+    rolePerms["requests-tools-project"] ||
+      rolePerms["requests-tools-consumable"] ||
+      rolePerms["requests-tools-tools"] ||
+      rolePerms["requests-tools-sales-product"]
+  );
+
+  const canUseSalesProduct =
+    getAuthUser()?.role === "ADMIN" ||
+    Boolean(
+      rolePerms["requests-tools-sales-product"]?.canView ||
+        rolePerms["requests-tools-sales-product"] === true
+    ) ||
+    /sales|market/i.test(
+      `${getAuthUser()?.role || ""} ${getAuthUser()?.customRoleName || ""} ${getAuthUser()?.designation || ""} ${getAuthUser()?.department || ""}`
+    );
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -1295,13 +1455,174 @@ export default function RequestToolsInventory() {
               onChange={(e) => handleBaseChange("category", e.target.value)}
               className="w-full rounded-xl border border-border bg-background px-4 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 shadow-sm font-semibold"
             >
-              {categories.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
+              {categories
+                .filter((cat) => {
+                  const authUser = getAuthUser();
+                  if (!authUser || authUser.role === "ADMIN") return true;
+                  if (!hasGranularRequestPerms) return true;
+                  if (cat === "Project" || cat === "Product")
+                    return Boolean(rolePerms["requests-tools-project"]?.canView || rolePerms["requests-tools-project"] === true);
+                  if (cat === "Consumable")
+                    return Boolean(rolePerms["requests-tools-consumable"]?.canView || rolePerms["requests-tools-consumable"] === true);
+                  if (cat === "Tools")
+                    return Boolean(rolePerms["requests-tools-tools"]?.canView || rolePerms["requests-tools-tools"] === true);
+                  return true;
+                })
+                .map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              {!categories.includes("Sales Product") && canUseSalesProduct && (
+                <option value="Sales Product">Sales Product</option>
+              )}
             </select>
           </div>
+
+          {/* Company Name (if Category == "Sales Product") */}
+          {form.category === "Sales Product" && (
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+                Company Name <span className="text-rose-500">*</span>
+              </label>
+              <div className="flex items-center gap-2">
+                <select
+                  value={form.companyName || ""}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      companyName: e.target.value,
+                      projectName: e.target.value,
+                    }))
+                  }
+                  className="flex-1 rounded-xl border border-border bg-background px-4 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 shadow-sm font-semibold"
+                >
+                  <option value="">-- Choose Company Name --</option>
+                  {(
+                    form._customCompanies ||
+                    (() => {
+                      try {
+                        return JSON.parse(localStorage.getItem("techware_sales_companies_v1") || "[]");
+                      } catch {
+                        return [];
+                      }
+                    })()
+                  ).map((comp) => (
+                    <option key={comp} value={comp}>
+                      {comp}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setForm((prev) => ({
+                      ...prev,
+                      _showCompanyModal: true,
+                      _newCompanyDraft: "",
+                    }))
+                  }
+                  title="Add New Company"
+                  className="p-2.5 rounded-xl bg-primary text-primary-foreground hover:opacity-90 transition-opacity shrink-0 cursor-pointer shadow-sm"
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+              </div>
+              {form._showCompanyModal && (
+                <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+                  <div className="bg-card border border-border rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-semibold text-base text-foreground">
+                        Add New Company
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setForm((prev) => ({ ...prev, _showCompanyModal: false }))
+                        }
+                        className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground cursor-pointer"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-muted-foreground mb-1.5">
+                        Company / Client Name
+                      </label>
+                      <input
+                        type="text"
+                        autoFocus
+                        value={form._newCompanyDraft || ""}
+                        onChange={(e) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            _newCompanyDraft: e.target.value,
+                          }))
+                        }
+                        placeholder="e.g., Tata AutoComp Systems"
+                        className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
+                      />
+                    </div>
+                    <div className="flex justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setForm((prev) => ({ ...prev, _showCompanyModal: false }))
+                        }
+                        className="px-4 py-2 rounded-xl border border-border text-xs font-medium hover:bg-muted cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const clean = (form._newCompanyDraft || "").trim();
+                          if (!clean) return;
+                          const base =
+                            form._customCompanies ||
+                            (() => {
+                              try {
+                                return JSON.parse(
+                                  localStorage.getItem("techware_sales_companies_v1") || "[]"
+                                );
+                              } catch {
+                                return [];
+                              }
+                            })();
+                          const updated = base.includes(clean) ? base : [clean, ...base];
+                          try {
+                            localStorage.setItem(
+                              "techware_sales_companies_v1",
+                              JSON.stringify(updated)
+                            );
+                          } catch {}
+                          setForm((prev) => ({
+                            ...prev,
+                            _customCompanies: updated,
+                            companyName: clean,
+                            projectName: clean,
+                            _showCompanyModal: false,
+                            _newCompanyDraft: "",
+                          }));
+                        }}
+                        className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 cursor-pointer"
+                      >
+                        Save Company
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+              <datalist id="sales-company-suggestions">
+                <option value="Tata AutoComp Systems" />
+                <option value="Bharat Forge Pune" />
+                <option value="Mahindra Precision" />
+                <option value="Bosch India" />
+                <option value="Larsen & Toubro" />
+                <option value="Godrej Precision Engineering" />
+              </datalist>
+            </div>
+          )}
 
           {/* Project Selection (if Category == "Project") */}
           {(form.category === "Project" || form.category === "Product") && (
@@ -2113,7 +2434,10 @@ export default function RequestToolsInventory() {
                 </>
               ) : (
                 <>
-                  <Send className="h-4 w-4" /> Submit {form.actionType === "Return" ? "Return" : "Taking"} Request ({items.length} {items.length === 1 ? "Item" : "Items"})
+                  <Send className="h-4 w-4" />{" "}
+                  {editingRequestId
+                    ? `Update Request (${items.length} ${items.length === 1 ? "Item" : "Items"})`
+                    : `Submit ${form.actionType === "Return" ? "Return" : "Taking"} Request (${items.length} ${items.length === 1 ? "Item" : "Items"})`}
                 </>
               )}
             </button>

@@ -178,15 +178,6 @@ const Inventory = ({ defaultSubmodule = null }) => {
     const nextSub = getSelectedSubmodule();
     if (nextSub) {
       setActiveSubmodule(nextSub);
-    } else if (currentUser?.role === "EMPLOYEE") {
-      // If employee opens inventory without a submodule param, check how many submodules they have access to
-      const allowedSubs = INVENTORY_SUBMODULES.filter((sub) => hasModuleAccess(sub.key));
-      if (allowedSubs.length === 1) {
-        // Automatically direct them straight into their permitted submodule!
-        setActiveSubmodule(allowedSubs[0].id);
-      } else {
-        setActiveSubmodule(null);
-      }
     } else {
       setActiveSubmodule(null);
     }
@@ -357,6 +348,14 @@ const Inventory = ({ defaultSubmodule = null }) => {
       {/* Header Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-6">
         <div className="flex items-start sm:items-center gap-3 sm:gap-4">
+          <button
+            type="button"
+            onClick={() => navigate(currentUser?.role === "ADMIN" ? "/admin" : "/employee")}
+            className="group p-2.5 sm:p-3 rounded-2xl border border-border/80 bg-background/80 hover:bg-background text-muted-foreground hover:text-foreground transition-all duration-200 shadow-xs hover:scale-105 active:scale-95 cursor-pointer shrink-0"
+            title="Back to Dashboard"
+          >
+            <ArrowLeft className="h-5 w-5 transition-transform group-hover:-translate-x-0.5" />
+          </button>
           <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-primary/10 flex items-center justify-center text-primary shadow-xs shrink-0">
             <Package className="h-6 w-6 sm:h-7 sm:w-7" />
           </div>
@@ -365,9 +364,6 @@ const Inventory = ({ defaultSubmodule = null }) => {
               <h1 className="font-display text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-foreground truncate">
                 Inventory Dashboard
               </h1>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary/10 text-primary border border-primary/20 shrink-0">
-                5 Modules
-              </span>
             </div>
             <p className="text-xs sm:text-sm text-muted-foreground mt-1">
               Manage stock inward, outward dispatches, inventory catalog, alerts, and tool requests.
@@ -429,7 +425,7 @@ const Inventory = ({ defaultSubmodule = null }) => {
 
                   {/* Title & Tagline */}
                   <h3 className="font-display text-lg font-bold text-foreground group-hover:text-primary transition-colors">
-                    {sub.title}
+                    {sub.title.replace(/^\d+\.\s*/, "")}
                   </h3>
                   <p className="text-xs font-medium text-primary/80 mt-0.5">
                     {sub.tagline}

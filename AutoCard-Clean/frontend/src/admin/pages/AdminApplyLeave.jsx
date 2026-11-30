@@ -50,6 +50,7 @@ const AdminApplyLeave = () => {
   const [balances, setBalances] = useState([]);
   const [leaveTypes, setLeaveTypes] = useState([]);
   const [holidays, setHolidays] = useState([]);
+  const [holidayFilter, setHolidayFilter] = useState("ALL");
   const [myRequests, setMyRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -131,14 +132,11 @@ const AdminApplyLeave = () => {
     (h) => h.holidayType === "NATIONAL" || h.name?.toLowerCase().includes("national")
   ).length || 3;
 
-  const festivalCount = holidays.filter(
-    (h) =>
-      h.holidayType === "OPTIONAL" ||
-      h.isOptional ||
-      h.name?.toLowerCase().includes("jayanti") ||
-      h.name?.toLowerCase().includes("diwali") ||
-      h.name?.toLowerCase().includes("holi")
-  ).length || 1;
+  const festivalCount = holidays.filter((h) => {
+    const name = (h.name || "").toLowerCase();
+    const isWeekly = name.includes("sunday") || name.includes("weekly") || name.includes("weekend");
+    return (h.holidayType || "").toUpperCase() === "FESTIVAL" && !isWeekly;
+  }).length;
 
   // Filter history list for modal
   const filteredHistory = historyTarget
@@ -222,6 +220,18 @@ const AdminApplyLeave = () => {
                       {b.remaining}
                     </span>
                   </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Min Advance Notice</span>
+                    <span className="font-semibold text-foreground">
+                      {b.minAdvanceNoticeDays ?? 0} days
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Max Consecutive Days</span>
+                    <span className="font-semibold text-foreground">
+                      {b.maxConsecutiveDays ? `${b.maxConsecutiveDays} days` : "No limit"}
+                    </span>
+                  </div>
                 </div>
 
                 {/* Progress bar */}
@@ -293,6 +303,15 @@ const AdminApplyLeave = () => {
                   {festivalCount}
                 </span>
               </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Weekly Off</span>
+                <span className="w-5 h-5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 text-xs font-bold inline-flex items-center justify-center">
+                  {holidays.filter((h) => {
+                    const name = (h.name || "").toLowerCase();
+                    return name.includes("sunday") || name.includes("weekly") || name.includes("weekend");
+                  }).length}
+                </span>
+              </div>
               <div className="flex items-center justify-between pt-1">
                 <span className="text-muted-foreground font-medium">Total Holidays</span>
                 <span className="text-2xl font-bold text-blue-600 dark:text-blue-400">
@@ -338,15 +357,28 @@ const AdminApplyLeave = () => {
             <select
               className={inputClass}
               value={form.leaveTypeId}
-              onChange={(e) => setForm((p) => ({ ...p, leaveTypeId: e.target.value }))}
+              onChange={(e) => {
+                const ltId = e.target.value;
+                const lt = leaveTypes.find((t) => t.id === ltId);
+                const days = Number(lt?.minAdvanceNoticeDays || 0);
+                const d = new Date();
+                d.setDate(d.getDate() + days);
+                const minDate = d.toISOString().split("T")[0];
+                setForm((p) => ({
+                  ...p,
+                  leaveTypeId: ltId,
+                  startDate: minDate,
+                  endDate: p.endDate < minDate ? minDate : p.endDate,
+                }));
+              }}
               required
             >
-              <option value="">Select leave type...</option>
+              <option value="">Select Leave Type</option>
               {leaveTypes.map((lt) => {
                 const bal = balances.find((b) => b.leaveTypeId === lt.id);
                 return (
                   <option key={lt.id} value={lt.id}>
-                    {lt.name} ({bal ? bal.remaining : lt.daysPerYear} days remaining)
+                    {lt.name}
                   </option>
                 );
               })}
@@ -364,6 +396,7 @@ const AdminApplyLeave = () => {
                 className={inputClass}
                 value={form.startDate}
                 min={today()}
+                disabled={!form.leaveTypeId}
                 onChange={(e) =>
                   setForm((p) => ({
                     ...p,
@@ -383,8 +416,8 @@ const AdminApplyLeave = () => {
                 className={inputClass}
                 value={form.endDate}
                 min={form.startDate}
+                disabled={!form.leaveTypeId || form.startDate === today()}
                 onChange={(e) => setForm((p) => ({ ...p, endDate: e.target.value }))}
-                required
               />
             </div>
           </div>
@@ -468,6 +501,27 @@ const AdminApplyLeave = () => {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
+                  <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-secondary/50 border border-border mb-4 whitespace-nowrap">
+                    {[
+                      { key: "ALL", label: "All" },
+                      { key: "NATIONAL", label: "National" },
+                      { key: "FESTIVAL", label: "Festival" },
+                      { key: "WEEKLY_OFF", label: "Weekly Off" },
+                    ].map((tab) => (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        onClick={() => setHolidayFilter(tab.key)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                          holidayFilter === tab.key
+                            ? "bg-primary text-primary-foreground shadow-xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="text-left text-xs uppercase tracking-wide text-muted-foreground border-b border-border bg-secondary/20">
@@ -570,6 +624,27 @@ const AdminApplyLeave = () => {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
+                  <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-secondary/50 border border-border mb-4 whitespace-nowrap">
+                    {[
+                      { key: "ALL", label: "All" },
+                      { key: "NATIONAL", label: "National" },
+                      { key: "FESTIVAL", label: "Festival" },
+                      { key: "WEEKLY_OFF", label: "Weekly Off" },
+                    ].map((tab) => (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        onClick={() => setHolidayFilter(tab.key)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                          holidayFilter === tab.key
+                            ? "bg-primary text-primary-foreground shadow-xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="text-left text-xs uppercase tracking-wide text-muted-foreground border-b border-border bg-secondary/40">
@@ -581,7 +656,17 @@ const AdminApplyLeave = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
-                      {holidays.map((h, idx) => {
+                      {holidays
+                        .filter((h) => {
+                          if (holidayFilter === "ALL") return true;
+                          const name = (h.name || "").toLowerCase();
+                          const isWeekly = name.includes("sunday") || name.includes("weekly") || name.includes("weekend");
+                          if (holidayFilter === "WEEKLY_OFF") return isWeekly;
+                          if (holidayFilter === "NATIONAL") return (h.holidayType || "").toUpperCase() === "NATIONAL";
+                          if (holidayFilter === "FESTIVAL") return (h.holidayType || "").toUpperCase() === "FESTIVAL" && !isWeekly;
+                          return true;
+                        })
+                        .map((h, idx) => {
                         const dateObj = new Date(h.date);
                         const dayName = Number.isNaN(dateObj.getTime())
                           ? "—"
@@ -609,7 +694,7 @@ const AdminApplyLeave = () => {
                                     : "bg-emerald-500/10 text-emerald-600 border border-emerald-500/20"
                                 }`}
                               >
-                                {h.isOptional || h.holidayType === "OPTIONAL" ? "Optional" : "Mandatory"}
+                                {h.isOptional || h.holidayType === "OPTIONAL" ? "Weekly Off" : "Mandatory"}
                               </span>
                             </td>
                           </tr>

@@ -1,4 +1,4 @@
-import { ArrowRight, ClipboardList, FileText, ScanLine, CalendarDays } from "lucide-react";
+import { ArrowRight, ClipboardList, FileText, ScanLine, CalendarDays, Package } from "lucide-react";
 import { Link } from "react-router-dom";
 import { getAuthUser } from "../../lib/auth.js";
 
@@ -22,6 +22,12 @@ const RequestsHome = () => {
       description: "Review employee check in, check out and time edit requests.",
       path: "/admin/requests/forgot-punch",
       icon: ScanLine,
+    },
+    {
+      label: "Tools & Inventory Request",
+      description: "Request tools, spare parts, and inventory items.",
+      path: "/admin/requests/tools-inventory",
+      icon: Package,
     },
   ];
 

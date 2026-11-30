@@ -87,6 +87,12 @@ export const INVENTORY_SUBMODULE_ACTIONS = {
     { key: 'edit', label: 'Edit' },
     { key: 'delete', label: 'Delete' },
   ],
+  'requests-tools-inventory': [
+    { key: 'project', label: 'Project Request' },
+    { key: 'consumable', label: 'Consumable Request' },
+    { key: 'tools', label: 'Tools Request' },
+    { key: 'sales-product', label: 'Sales Product Request' },
+  ],
 };
 
 export const MODULES = [
@@ -112,24 +118,36 @@ export const MODULES = [
     description: 'Grant authority to review and approve employee requisitions',
     subModules: APPROVAL_SUBTYPES,
   },
-  {
-    key: 'customer',
-    label: 'Customer',
-    icon: Building2,
-    hasSubTypes: true,
-    description: 'Client profiles, customer onboarding, projects & machine deployments',
-    subModules: [
-      { key: 'customer-list', label: 'Customer Directory', icon: Users, description: 'Browse and manage registered client profiles' },
-      { key: 'customer', label: 'Onboard Customer', icon: UserPlus, description: 'Create client accounts and portal access' },
-      { key: 'customer-machines', label: 'Machines & Asset Registry', icon: Cpu, description: 'Track deployed machines and warranty' },
-      { key: 'customer-tickets', label: 'Service & Breakdown Tickets', icon: LifeBuoy, description: 'Manage breakdown complaints and repairs' },
-      { key: 'customer-documents', label: 'Documents & Contracts Vault', icon: FileText, description: 'Store user manuals, schematics and AMC contracts' },
-    ],
-  },
+  // {
+  //   key: 'customer',
+  //   label: 'Customer',
+  //   icon: Building2,
+  //   hasSubTypes: true,
+  //   description: 'Client profiles, customer onboarding, projects & machine deployments',
+  //   subModules: [
+  //     { key: 'customer-list', label: 'Customer Directory', icon: Users, description: 'Browse and manage registered client profiles' },
+  //     { key: 'customer', label: 'Onboard Customer', icon: UserPlus, description: 'Create client accounts and portal access' },
+  //     { key: 'customer-machines', label: 'Machines & Asset Registry', icon: Cpu, description: 'Track deployed machines and warranty' },
+  //     { key: 'customer-tickets', label: 'Service & Breakdown Tickets', icon: LifeBuoy, description: 'Manage breakdown complaints and repairs' },
+  //     { key: 'customer-documents', label: 'Documents & Contracts Vault', icon: FileText, description: 'Store user manuals, schematics and AMC contracts' },
+  //   ],
+  // },
   {
     key: 'projects',
     label: 'Projects',
     icon: FolderKanban,
+  },
+  {
+    key: 'requests-tools-inventory',
+    label: 'Request Tools & Inventory',
+    icon: Wrench,
+    hasSubTypes: true,
+    subModules: [
+      { key: 'requests-tools-project', label: 'Project Request', icon: FolderKanban, description: 'Create Project material requests' },
+      { key: 'requests-tools-consumable', label: 'Consumable Request', icon: Package, description: 'Create Consumable material requests' },
+      { key: 'requests-tools-tools', label: 'Tools Request', icon: Wrench, description: 'Create Tools requests' },
+      { key: 'requests-tools-sales-product', label: 'Sales Product Request', icon: Building2, description: 'Create Sales Product requests' },
+    ],
   },
   {
     key: 'inventory',

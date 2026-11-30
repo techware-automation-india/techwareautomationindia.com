@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, NavLink, Outlet, useNavigate, useLocation } from "react-router-dom";
-import { Menu, X, LogOut, ChevronLeft } from "lucide-react";
+import { Menu, X, LogOut, ChevronDown, UserCircle } from "lucide-react";
 import { customerModules, getCustomerModulesByPermissions } from "./modules.js";
 import { getAuthUser, clearAuth } from "../lib/auth.js";
 import { apiGet } from "../lib/api.js";
@@ -12,8 +12,20 @@ const CustomerLayout = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileDropdownRef = useRef(null);
   const [user, setUser] = useState(null);
   const [visibleModules, setVisibleModules] = useState(customerModules);
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (profileDropdownRef.current && !profileDropdownRef.current.contains(event.target)) {
+        setProfileOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   useEffect(() => {
     const authUser = getAuthUser();
@@ -53,17 +65,24 @@ const CustomerLayout = () => {
 
   const sidebarContent = (
     <>
-      <div className="h-16 flex items-center px-5 border-b border-border">
-        <Link to="/customer" className="flex items-center gap-2.5">
+      <div className="h-16 flex items-center px-6 border-b border-border">
+        <Link to="/customer" className="flex items-center gap-3">
           <img
             src="/techwareLogo.svg"
-            alt="Techware Automation"
-            className="h-8 w-auto object-contain shrink-0"
+            alt="Techware"
+            className="h-10 w-10 object-contain"
           />
-          <span className="text-xs font-bold tracking-tight leading-tight">
-            <span style={{ color: "#2A3791" }}>Techware </span>
-            <span style={{ color: "#339DE0" }}>Management System</span>
-          </span>
+          <div className="flex flex-col">
+            <span className="text-[16px] font-bold leading-tight text-[#2A3791]">
+              Techware
+            </span>
+            <span className="text-[10px] font-semibold leading-tight text-[#2A3791]">
+              Management{" "}
+              <span className="text-[10px] font-semibold leading-tight text-[#339DE0]">
+                System
+              </span>
+            </span>
+          </div>
         </Link>
       </div>
 
@@ -78,7 +97,7 @@ const CustomerLayout = () => {
               `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                 isActive
                   ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  : "text-black dark:text-white hover:bg-secondary"
               }`
             }
           >
@@ -87,15 +106,6 @@ const CustomerLayout = () => {
           </NavLink>
         ))}
       </nav>
-
-      <div className="p-3 border-t border-border">
-        <button
-          onClick={handleLogout}
-          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
-        >
-          <LogOut className="h-4.5 w-4.5" /> Logout
-        </button>
-      </div>
     </>
   );
 
@@ -133,29 +143,54 @@ const CustomerLayout = () => {
             >
               <Menu className="h-6 w-6" />
             </button>
-            <Link
-              to="/"
-              className="hidden sm:flex items-center text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-            >
-              Back to Site
-            </Link>
+
           </div>
 
           <div className="flex items-center gap-3">
             <ThemeToggle />
-            <div className="text-right hidden sm:block">
-              <div className="text-sm font-semibold text-foreground">{user?.fullName || "Customer"}</div>
-              <div className="text-xs text-muted-foreground">{user?.email || ""}</div>
-            </div>
-            <div className="w-9 h-9 rounded-full cta-gradient flex items-center justify-center text-white font-semibold text-sm overflow-hidden">
-              {user?.profileImage ? (
-                <img
-                  src={`${API_BASE}${user.profileImage}`}
-                  alt={user.fullName}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                user?.fullName ? user.fullName.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2) : "CU"
+            <div className="relative" ref={profileDropdownRef}>
+              <button
+                type="button"
+                onClick={() => setProfileOpen((p) => !p)}
+                className="flex items-center gap-2.5 rounded-xl px-2 py-1 hover:bg-secondary/80 transition-colors cursor-pointer"
+              >
+                <div className="text-right hidden sm:block">
+                  <div className="text-sm font-semibold text-foreground">{user?.fullName || "Customer"}</div>
+                  <div className="text-xs text-muted-foreground">{user?.email || ""}</div>
+                </div>
+                <div className="w-9 h-9 rounded-full cta-gradient flex items-center justify-center text-white font-semibold text-sm overflow-hidden">
+                  {user?.profileImage ? (
+                    <img
+                      src={`${API_BASE}${user.profileImage}`}
+                      alt={user.fullName}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    user?.fullName ? user.fullName.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2) : "CU"
+                  )}
+                </div>
+                <ChevronDown className="h-4 w-4 text-muted-foreground" />
+              </button>
+
+              {profileOpen && (
+                <div className="absolute right-0 mt-2 w-48 rounded-xl border border-border bg-background shadow-lg py-1.5 z-50">
+                  <Link
+                    to="/customer/profile"
+                    onClick={() => setProfileOpen(false)}
+                    className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-foreground hover:bg-secondary transition-colors"
+                  >
+                    <UserCircle className="h-4 w-4 text-muted-foreground" />
+                    My Profile
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    Logout
+                  </button>
+                </div>
               )}
             </div>
           </div>

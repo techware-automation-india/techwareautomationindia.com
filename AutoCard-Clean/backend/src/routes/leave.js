@@ -23,6 +23,12 @@ function countWorkingDays(start, end) {
 }
 
 /** Ensure a LeaveBalance row exists for employee+leaveType+year, return it. */
+function getAcademicYear(date = new Date()) {
+  const y = date.getFullYear();
+  const m = date.getMonth();
+  return m >= 3 ? y : y - 1;
+}
+
 async function ensureBalance(employeeId, leaveTypeId, year, leaveType) {
   let balance = await prisma.leaveBalance.findUnique({
     where: { employeeId_leaveTypeId_year: { employeeId, leaveTypeId, year } },
@@ -131,7 +137,7 @@ router.get("/balances", requireAuth, async (req, res) => {
     const profile = await ensureUserProfile(req.user);
     if (!profile) return res.status(404).json({ message: "Employee profile not found." });
 
-    const year = new Date().getFullYear();
+    const year = getAcademicYear(new Date());
     const leaveTypes = await prisma.leaveType.findMany({ where: { isActive: true } });
 
     // Upsert balances for every active leave type so they always appear
@@ -143,6 +149,8 @@ router.get("/balances", requireAuth, async (req, res) => {
           leaveTypeName: lt.name,
           leaveTypeCode: lt.code,
           isPaid: lt.isPaid,
+          minAdvanceNoticeDays: lt.minAdvanceNoticeDays ?? 0,
+          maxConsecutiveDays: lt.maxConsecutiveDays ?? null,
           allocated: bal.allocated,
           used: bal.used,
           remaining: Math.max(0, bal.allocated - bal.used),
@@ -252,7 +260,7 @@ router.post("/apply", requireAuth, checkRolePermission(["requests-apply-leave", 
       }
     }
 
-    const year = start.getFullYear();
+    const year = getAcademicYear(start);
     const balance = await ensureBalance(profile.id, leaveTypeId, year, leaveType);
     const remaining = balance.allocated - balance.used;
 
@@ -388,7 +396,7 @@ router.post("/admin/:id/approve", requireAuth, checkRolePermission(["approvals-l
       return res.status(400).json({ message: "Only pending requests can be approved." });
     }
 
-    const year = new Date(request.startDate).getFullYear();
+    const year = getAcademicYear(new Date(request.startDate));
     const balance = await prisma.leaveBalance.findUnique({
       where: {
         employeeId_leaveTypeId_year: {
@@ -456,6 +464,67 @@ router.post("/admin/:id/reject", requireAuth, checkRolePermission(["approvals-le
   } catch (err) {
     console.error("Reject leave error:", err);
     res.status(500).json({ message: "Failed to reject leave request." });
+  }
+});
+
+// GET /api/leave/admin/employee-balances  – all employees' leave balances grouped by active leave types
+router.get("/admin/employee-balances", requireAuth, checkRolePermission(["leave-policy-types", "approvals-leave", "approvals", "requests"]), async (_req, res) => {
+  try {
+    const year = getAcademicYear(new Date());
+    const [leaveTypes, profiles] = await Promise.all([
+      prisma.leaveType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
+      prisma.employeeProfile.findMany({
+        include: {
+          user: { select: { fullName: true, email: true, role: true, isActive: true } },
+          department: { select: { name: true } },
+          leaveBalances: { where: { year } },
+        },
+      }),
+    ]);
+
+    const employees = profiles
+      .filter((p) => p.user?.isActive !== false)
+      .sort((a, b) => (a.user?.fullName || "").localeCompare(b.user?.fullName || ""))
+      .map((p) => {
+      const balances = leaveTypes.map((lt) => {
+        const bal = p.leaveBalances.find((b) => b.leaveTypeId === lt.id);
+        const allocated = bal ? bal.allocated : lt.daysPerYear;
+        const used = bal ? bal.used : 0;
+        return {
+          leaveTypeId: lt.id,
+          leaveTypeCode: lt.code,
+          leaveTypeName: lt.name,
+          allocated,
+          used,
+          remaining: Math.max(0, allocated - used),
+        };
+      });
+
+      return {
+        id: p.id,
+        employeeId: p.employeeCode,
+        name: p.user?.fullName || "Unknown",
+        email: p.user?.email || "",
+        department: p.department?.name || "",
+        designation: p.jobTitle || "",
+        balances,
+      };
+    });
+
+    res.json({
+      year,
+      leaveTypes: leaveTypes.map((lt) => ({
+        id: lt.id,
+        name: lt.name,
+        code: lt.code,
+        daysPerYear: lt.daysPerYear,
+        isPaid: lt.isPaid,
+      })),
+      employees,
+    });
+  } catch (err) {
+    console.error("Get all employee balances error:", err);
+    res.status(500).json({ message: err.message || "Failed to load employee leave balances." });
   }
 });
 

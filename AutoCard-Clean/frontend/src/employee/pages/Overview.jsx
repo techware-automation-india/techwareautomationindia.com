@@ -18,6 +18,7 @@ import { employeeModules, getModulesByPermissions } from "../modules.js";
 import { getAuthUser } from "../../lib/auth.js";
 import { apiGet, getToken } from "../../lib/api.js";
 import { formatTimeRange } from "../../lib/timeFormat.js";
+import { usePoll } from "../../lib/pollContext.jsx";
 
 const parseNotificationDescription = (description) => {
   if (typeof description !== "string") return { text: description || "", details: null };
@@ -433,6 +434,37 @@ const Overview = () => {
 
   return (
     <div className="space-y-8">
+      {(() => {
+        const { empNotifications = [] } = usePoll() || {};
+        const restockedAlerts = empNotifications.filter(
+          (n) => typeof n.reviewNote === "string" && n.reviewNote.includes("[RESTOCKED_AVAILABLE]")
+        );
+        if (restockedAlerts.length === 0) return null;
+        return (
+          <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-sm">
+            <div className="flex items-start gap-3">
+              <div className="h-9 w-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                <Bell className="h-4 w-4" />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-emerald-900 dark:text-emerald-200">
+                  Your requested items are available! ({restockedAlerts.length})
+                </p>
+                <p className="text-xs text-emerald-800 dark:text-emerald-300 mt-0.5">
+                  Admin restocked inventory for your pending request. Visit store and mark Item Found in Track My Request.
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/employee/requests/track"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-bold transition shadow-sm"
+            >
+              <span>Track My Request</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        );
+      })()}
       {/* =====================================================
           HEADER
       ===================================================== */}

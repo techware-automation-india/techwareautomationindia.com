@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { apiGet, apiPost } from "../../lib/api.js";
+import { apiGet, apiPost, apiPatch } from "../../lib/api.js";
 import { clearAuth, getAuthUser } from "../../lib/auth.js";
 import { formatTimeWithPeriod } from "../../lib/timeFormat.js";
 
@@ -1170,6 +1170,7 @@ const parseRequestDetails = (rawText) => {
   const knownKeys = [
     "Action Type",
     "Category",
+    "Company Name",
     "Product Type",
     "Product ID",
     "Project Name",
@@ -1192,7 +1193,7 @@ const parseRequestDetails = (rawText) => {
   const pairs = [];
   let remarks = "";
 
-  const pattern = /(?:^|\n|\s)(Action Type|Category|Product Type|Product ID|Project Name|Project Code|Item Name|Quantity|Items\s*\(\d+\)|Items|Urgency Level|Item Condition|Date|Purpose \/ Work Details \/ Remarks|Purpose \/ Remarks|Remarks|Reason):\s*/gi;
+  const pattern = /(?:^|\n|\s)(Action Type|Category|Company Name|Product Type|Product ID|Project Name|Project Code|Item Name|Quantity|Items\s*\(\d+\)|Items|Urgency Level|Item Condition|Date|Purpose \/ Work Details \/ Remarks|Purpose \/ Remarks|Remarks|Reason):\s*/gi;
 
   const matches = [...text.matchAll(pattern)];
   if (matches.length === 0) return null;
@@ -1247,40 +1248,47 @@ const RenderFormattedDetails = ({ text }) => {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {eqItems.map((item, idx) => (
-              <div
-                key={idx}
-                className="rounded-xl border border-border bg-background p-3 shadow-2xs space-y-1.5"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    {item.code && (
-                      <span className="font-mono text-xs font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 shrink-0">
-                        [{item.code}]
-                      </span>
-                    )}
-                    <span className="font-bold text-sm text-foreground truncate" title={item.name}>
-                      {item.name}
-                    </span>
-                  </div>
-                  <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-primary/10 text-primary border border-primary/20 shrink-0">
-                    {item.qty} {item.unit}
-                  </span>
-                </div>
-                <div className="text-[11px] text-muted-foreground pt-1 border-t border-border/50 flex items-center justify-between">
-                  <span>Category/Type: <strong className="text-foreground">{item.type || "General"}</strong></span>
-                </div>
-              </div>
-            ))}
+          <div className="rounded-xl border border-border bg-background overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-muted/50 text-[11px] uppercase text-muted-foreground border-b border-border">
+                <tr>
+                  <th className="px-3 py-2">#</th>
+                  <th className="px-3 py-2">Product ID</th>
+                  <th className="px-3 py-2">Item Name</th>
+                  <th className="px-3 py-2">Category / Type</th>
+                  <th className="px-3 py-2 text-right">Qty</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {eqItems.map((item, idx) => (
+                  <tr key={idx} className="hover:bg-muted/30">
+                    <td className="px-3 py-2 text-muted-foreground">{idx + 1}</td>
+                    <td className="px-3 py-2 font-mono font-semibold text-amber-600 dark:text-amber-400">
+                      {item.code || "—"}
+                    </td>
+                    <td className="px-3 py-2 font-semibold text-foreground">{item.name || "—"}</td>
+                    <td className="px-3 py-2 text-muted-foreground">{item.type || "General"}</td>
+                    <td className="px-3 py-2 text-right font-bold text-primary whitespace-nowrap">
+                      {item.qty} {item.unit}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
 
       {/* Other Formatted Detail Pairs */}
-      {parsed.pairs.filter(p => !p.label.toLowerCase().includes("items")).length > 0 && (
+      {parsed.pairs.filter(p => {
+        const l = p.label.toLowerCase();
+        return !l.includes("items") && l !== "product id" && l !== "item name" && l !== "quantity" && l !== "unit";
+      }).length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {parsed.pairs.filter(p => !p.label.toLowerCase().includes("items")).map((pair, idx) => (
+          {parsed.pairs.filter(p => {
+            const l = p.label.toLowerCase();
+            return !l.includes("items") && l !== "product id" && l !== "item name" && l !== "quantity" && l !== "unit";
+          }).map((pair, idx) => (
             <div
               key={idx}
               className="rounded-xl border border-border bg-background p-3 shadow-2xs"
@@ -1315,6 +1323,11 @@ const TrackRequests = ({ isAdmin = false }) => {
   const { pollTick } = usePoll();
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [editingReq, setEditingReq] = useState(null);
+  const [editingItems, setEditingItems] = useState([]);
+  const [newProductName, setNewProductName] = useState("");
+  const [newProductQty, setNewProductQty] = useState(1);
+  const [savingEdit, setSavingEdit] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [reasonModal, setReasonModal] = useState(null);
   const [markingId, setMarkingId] = useState(null);
@@ -1733,10 +1746,16 @@ const TrackRequests = ({ isAdmin = false }) => {
       // ------------------------------------------------------------
 
       setRequests(
-        [...consolidatedEmployeeRequests, ...leaveRequests, ...filteredAttendanceRequests].sort(
-          (first, second) =>
-            new Date(second.createdAt || 0) - new Date(first.createdAt || 0),
-        ),
+        [...consolidatedEmployeeRequests, ...leaveRequests, ...filteredAttendanceRequests].sort((first, second) => {
+          const isRestockedBackorder = (item) =>
+            item.status === "PENDING" &&
+            typeof item.reviewNote === "string" &&
+            item.reviewNote.includes("[RESTOCKED_AVAILABLE]");
+          const aRestocked = isRestockedBackorder(first) ? 1 : 0;
+          const bRestocked = isRestockedBackorder(second) ? 1 : 0;
+          if (aRestocked !== bRestocked) return bRestocked - aRestocked;
+          return new Date(second.createdAt || 0) - new Date(first.createdAt || 0);
+        }),
       );
 
       // ------------------------------------------------------------
@@ -2155,7 +2174,8 @@ const TrackRequests = ({ isAdmin = false }) => {
                     if (isEquipmentReq) {
                       badgeColor = "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300";
                       badgeIcon = <Package className="h-3.5 w-3.5" />;
-                      badgeLabel = "INVENTORY / TOOL";
+                      const catMatch = String(request.description || "").match(/(?:Request Category|Category):\s*([^\n|]+)/i);
+                      badgeLabel = catMatch ? `INVENTORY / ${catMatch[1].trim().toUpperCase()}` : "INVENTORY / TOOL";
                     } else if (isLocationReq) {
                       badgeColor = "bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400";
                       badgeIcon = <MapPin className="h-3.5 w-3.5" />;
@@ -2201,6 +2221,15 @@ const TrackRequests = ({ isAdmin = false }) => {
                         <span>{badgeLabel}</span>
                       </span>
                     );
+                  })()}
+                  {(() => {
+                    const compMatch = String(request.description || "").match(/Company Name:\s*([^\n|]+)/i);
+                    const compName = request.companyName || (compMatch ? compMatch[1].trim() : "");
+                    return compName ? (
+                      <span className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+                        Company: {compName}
+                      </span>
+                    ) : null;
                   })()}
                   {(() => {
                     const isEquipment = request.type === "EQUIPMENT";
@@ -2251,7 +2280,7 @@ const TrackRequests = ({ isAdmin = false }) => {
                       : isRestockedAvailable
                       ? "RESTOCKED IN STORE"
                       : isHold
-                      ? "ON HOLD (AWAITING RESTOCK)"
+                      ? "OUT OF STOCK (AWAITING RESTOCK)"
                       : (isReturnRequest && isItemReturned)
                       ? "ITEM RETURNED"
                       : (isReturnRequest && isQualityInspected)
@@ -2282,6 +2311,19 @@ const TrackRequests = ({ isAdmin = false }) => {
                   })()}
                 </div>
                 <div className="flex items-center gap-3">
+                  {request.type === "EQUIPMENT" && request.status === "PENDING" && !String(request.reviewNote || "").includes("[ON_HOLD]") && !String(request.subject || "").includes("[SHORTAGE BACKORDER]") && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigate("/employee/requests/tools-inventory", {
+                          state: { editRequest: request },
+                        });
+                      }}
+                      className="px-3 py-1 rounded-lg border border-primary/40 text-primary hover:bg-primary/10 text-xs font-semibold cursor-pointer transition-colors"
+                    >
+                      Edit Items
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setReasonModal(request)}
@@ -2310,58 +2352,45 @@ const TrackRequests = ({ isAdmin = false }) => {
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      {eqItems.map((item, idx) => {
-                        const allocInfo = allocations[item.code];
-                        const isPartialAlloc = allocInfo && allocInfo.toLowerCase().includes("partial");
-                        const isFullAlloc = allocInfo && allocInfo.toLowerCase().includes("full");
-                        const isOutOfStockAlloc = allocInfo && (allocInfo.toLowerCase().includes("out of stock") || allocInfo.toLowerCase().includes("0/"));
-
-                        return (
-                          <div
-                            key={idx}
-                            className="relative overflow-hidden rounded-xl border border-border/80 bg-background p-3 shadow-2xs transition-all hover:border-primary/40 space-y-2"
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="flex items-center gap-2 min-w-0">
-                                {item.code && (
-                                  <span className="font-mono text-xs font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 shrink-0">
-                                    [{item.code}]
-                                  </span>
-                                )}
-                                <span className="font-bold text-sm text-foreground truncate" title={item.name}>
-                                  {item.name}
-                                </span>
-                              </div>
-
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold bg-primary/10 text-primary border border-primary/20 shrink-0">
-                                {item.qty} {item.unit}
-                              </span>
-                            </div>
-
-                            <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/60 text-xs">
-                              <span className="text-muted-foreground text-[11px] font-medium">
-                                Type: <strong className="text-foreground">{item.type || "General"}</strong>
-                              </span>
-
-                              {allocInfo && (
-                                <span
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold ${
-                                    isFullAlloc
-                                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25"
-                                      : isPartialAlloc
-                                      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25"
-                                      : "bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/25"
-                                  }`}
-                                >
-                                  {isFullAlloc && <Check className="h-3 w-3" />}
-                                  {allocInfo}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
+                    <div className="rounded-xl border border-border/80 bg-background overflow-x-auto">
+                      <table className="w-full text-xs text-left">
+                        <thead className="bg-muted/50 text-[11px] uppercase text-muted-foreground border-b border-border/60">
+                          <tr>
+                            <th className="px-3 py-2">#</th>
+                            <th className="px-3 py-2">Product ID</th>
+                            <th className="px-3 py-2">Item Name</th>
+                            <th className="px-3 py-2">Type</th>
+                            <th className="px-3 py-2 text-right">Qty</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border/50">
+                          {eqItems.map((item, idx) => {
+                            const allocInfo = allocations[item.code];
+                            return (
+                              <tr key={idx} className="hover:bg-muted/30">
+                                <td className="px-3 py-2 text-muted-foreground">{idx + 1}</td>
+                                <td className="px-3 py-2 font-mono font-bold text-amber-600 dark:text-amber-400">
+                                  {item.code || "—"}
+                                </td>
+                                <td className="px-3 py-2 font-semibold text-foreground">
+                                  <div>{item.name || "—"}</div>
+                                  {allocInfo && (
+                                    <span className="inline-block mt-0.5 text-[10px] font-semibold text-primary">
+                                      {allocInfo}
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="px-3 py-2 text-muted-foreground">
+                                  {item.type || "General"}
+                                </td>
+                                <td className="px-3 py-2 text-right font-bold text-primary whitespace-nowrap">
+                                  {item.qty} {item.unit}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
                     </div>
                   </div>
                 );
@@ -2507,7 +2536,7 @@ const TrackRequests = ({ isAdmin = false }) => {
                           <span className="text-muted-foreground">
                             {isItemNotFound && !isProductFound && "Phase 2: Reported NOT FOUND in Store/Workshop"}
                             {isRestockedAvailable && "Phase 2: Restocked in Store (Ready for pickup!)"}
-                            {!isItemNotFound && !isRestockedAvailable && isHold && "Phase 2: ON HOLD (Awaiting Warehouse Restock)"}
+                            {!isItemNotFound && !isRestockedAvailable && isHold && "Phase 2: Out of Stock (Awaiting Warehouse Restock)"}
                             {!isHold && isReturnRequest && (
                               isQualityInspected || request.status === "COMPLETED"
                                 ? "Phase 4: Quality Tested & Completed ✓"
@@ -2648,7 +2677,7 @@ const TrackRequests = ({ isAdmin = false }) => {
                                 {isHold ? <PauseCircle className="h-4 w-4" /> : "2"}
                               </div>
                               <span className="text-[11px] font-medium text-muted-foreground">
-                                {isHold ? "On Hold" : "Admin Approved"}
+                                {isHold ? "Out of Stock" : "Admin Approved"}
                               </span>
                             </div>
 
@@ -2698,16 +2727,36 @@ const TrackRequests = ({ isAdmin = false }) => {
 
                         {/* On Hold Warning Banner */}
                         {isHold && (
-                          <div className="mt-3 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3">
-                            <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
-                            <div>
-                              <div className="text-xs font-bold text-amber-800 dark:text-amber-300">
-                                Request Placed On Hold (Product Out of Stock)
-                              </div>
-                              <div className="text-xs text-amber-700 dark:text-amber-400 mt-1 font-medium">
-                                {request.reviewNote?.replace(/\[ON_HOLD\]\s*/g, "") || "Admin noted product is currently out of stock. It will be fulfilled once restocked."}
+                          <div className="mt-3 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between flex-wrap gap-3">
+                            <div className="flex items-start gap-3">
+                              <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+                              <div>
+                                <div className="text-xs font-bold text-amber-800 dark:text-amber-300">
+                                  Request Placed On Hold (Product Out of Stock)
+                                </div>
+                                <div className="text-xs text-amber-700 dark:text-amber-400 mt-1 font-medium">
+                                  {request.reviewNote?.replace(/\[ON_HOLD\]\s*/g, "") || "Admin noted product is currently out of stock. It will be fulfilled once restocked."}
+                                </div>
                               </div>
                             </div>
+                            {!isProductFound && !isReturnRequest && (() => {
+                              const isRestocked = typeof request.reviewNote === "string" && request.reviewNote.includes("[RESTOCKED_AVAILABLE]");
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => handleMarkProductFound(request.id)}
+                                  disabled={!isRestocked}
+                                  className={`shrink-0 px-4 py-2 rounded-xl text-white text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 ${
+                                    isRestocked
+                                      ? "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
+                                      : "bg-rose-600/80 opacity-85 cursor-not-allowed"
+                                  }`}
+                                >
+                                  {isRestocked ? <CheckCircle2 className="h-3.5 w-3.5" /> : <AlertTriangle className="h-3.5 w-3.5" />}
+                                  {isRestocked ? "Item Found" : "Out of Stock"}
+                                </button>
+                              );
+                            })()}
                           </div>
                         )}
 
@@ -2940,11 +2989,11 @@ const TrackRequests = ({ isAdmin = false }) => {
 
         return (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 pt-16 pb-6 backdrop-blur-sm"
             onClick={() => setReasonModal(null)}
           >
             <div
-              className="flex w-full max-w-2xl max-h-[88vh] flex-col overflow-hidden rounded-3xl border border-border bg-background shadow-2xl"
+              className="flex w-full max-w-2xl max-h-[82vh] flex-col overflow-hidden rounded-3xl border border-border bg-background shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Modal Header */}
@@ -2969,14 +3018,16 @@ const TrackRequests = ({ isAdmin = false }) => {
                     )}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setReasonModal(null)}
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setReasonModal(null)}
                   className="ml-4 rounded-xl p-2 text-muted-foreground transition hover:bg-secondary hover:text-foreground shrink-0"
                   aria-label="Close message details"
                 >
                   <X className="h-5 w-5" />
                 </button>
+                </div>
               </div>
 
               {/* Modal Content */}
@@ -3205,7 +3256,7 @@ const TrackRequests = ({ isAdmin = false }) => {
                   };
 
                   return (
-                    <section className="space-y-4">
+                    <section className="space-y-4 pt-2 sm:pt-4">
                       {/* Reason Header with Request Type info */}
                       <div className="mb-2 flex w-full items-center justify-between">
                         <div className="flex items-center gap-2">
@@ -3334,7 +3385,7 @@ const TrackRequests = ({ isAdmin = false }) => {
                     </section>
                   );
                 })() : isLv ? (
-                  <section className="space-y-4">
+                  <section className="space-y-4 pt-2 sm:pt-4">
                     <div className="mb-2 flex w-full items-center justify-between">
                       <div className="flex items-center gap-2">
                         <Briefcase className="h-4 w-4 text-primary" />
@@ -3370,7 +3421,7 @@ const TrackRequests = ({ isAdmin = false }) => {
                     </div>
                   </section>
                 ) : isEq ? (
-                  <section className="space-y-4">
+                  <section className="space-y-4 pt-2 sm:pt-4">
                     <div className="mb-2 flex w-full items-center justify-between">
                       <div className="flex items-center gap-2">
                         <Package className="h-4 w-4 text-primary" />
@@ -3385,6 +3436,15 @@ const TrackRequests = ({ isAdmin = false }) => {
                     <div className="space-y-3">
                       <div className="rounded-2xl border border-border bg-background p-4 shadow-sm space-y-3">
                         <FormattedInventoryTitle title={reasonModal.subject} />
+                        {(() => {
+                          const compMatch = String(reasonModal.description || "").match(/(?:Company Name|Project Name):\s*([^\n|]+)/i);
+                          const compName = reasonModal.companyName || reasonModal.projectName || (compMatch ? compMatch[1].trim() : "");
+                          return compName ? (
+                            <div className="rounded-xl border border-border bg-muted/40 px-3.5 py-2 text-xs font-semibold text-foreground">
+                              Company Name: <span className="text-primary">{compName}</span>
+                            </div>
+                          ) : null;
+                        })()}
                         {reasonModal.description && (
                           <div className="border-t border-border pt-3">
                             <RenderFormattedDetails text={reasonModal.description} />
@@ -3394,7 +3454,7 @@ const TrackRequests = ({ isAdmin = false }) => {
                     </div>
                   </section>
                 ) : (
-                  <section className="space-y-4">
+                  <section className="space-y-4 pt-2 sm:pt-4">
                     <div className="mb-2 flex w-full items-center justify-between">
                       <div className="flex items-center gap-2">
                         <MessageSquareText className="h-4 w-4 text-primary" />
@@ -3538,13 +3598,30 @@ const TrackRequests = ({ isAdmin = false }) => {
                       </>
                     );
                   })()}
-                <button
-                  type="button"
-                  onClick={() => setReasonModal(null)}
+                <div className="flex items-center gap-2 shrink-0">
+                  {reasonModal.type === "EQUIPMENT" && reasonModal.status === "PENDING" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = reasonModal;
+                        setReasonModal(null);
+                        navigate("/employee/requests/tools-inventory", {
+                          state: { editRequest: target },
+                        });
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 cursor-pointer"
+                    >
+                      Edit Items
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setReasonModal(null)}
                   className="min-w-[110px] rounded-xl border border-border bg-background px-4 py-2.5 text-sm font-semibold text-foreground transition hover:bg-secondary"
                 >
                   Close
                 </button>
+                </div>
               </div>
             </div>
           </div>
@@ -3616,6 +3693,132 @@ const TrackRequests = ({ isAdmin = false }) => {
                     <X className="h-3.5 w-3.5" /> Confirm Not Found
                   </>
                 )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {editingReq && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-card border border-border rounded-2xl w-full max-w-lg p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="font-semibold text-base">Edit Request Items</h3>
+              <button
+                type="button"
+                onClick={() => setEditingReq(null)}
+                className="p-1.5 rounded-lg hover:bg-muted cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5 max-h-60 overflow-y-auto">
+              {editingItems.map((itm, idx) => (
+                <div
+                  key={`${itm.code || itm.name}-${idx}`}
+                  className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-border bg-background"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium truncate">{itm.name || itm.code}</p>
+                    {itm.code && (
+                      <p className="text-xs text-muted-foreground font-mono">{itm.code}</p>
+                    )}
+                  </div>
+                  <input
+                    type="number"
+                    min={1}
+                    value={itm.quantity || 1}
+                    onChange={(e) => {
+                      const val = Math.max(1, Number(e.target.value) || 1);
+                      setEditingItems((prev) =>
+                        prev.map((x, i) => (i === idx ? { ...x, quantity: val } : x))
+                      );
+                    }}
+                    className="w-20 px-2.5 py-1.5 rounded-lg border border-border bg-card text-sm text-center font-semibold"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditingItems((prev) => prev.filter((_, i) => i !== idx))
+                    }
+                    className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-500/10 cursor-pointer"
+                    title="Remove item"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+              {editingItems.length === 0 && (
+                <p className="text-xs text-muted-foreground text-center py-3">
+                  No items in this request. Add a product below.
+                </p>
+              )}
+            </div>
+
+            <div className="pt-2 border-t border-border space-y-2">
+              <p className="text-xs font-semibold text-muted-foreground">Add New Product</p>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={newProductName}
+                  onChange={(e) => setNewProductName(e.target.value)}
+                  placeholder="Product name or code..."
+                  className="flex-1 px-3 py-2 rounded-xl border border-border bg-background text-sm"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  value={newProductQty}
+                  onChange={(e) => setNewProductQty(Math.max(1, Number(e.target.value) || 1))}
+                  className="w-20 px-2.5 py-2 rounded-xl border border-border bg-background text-sm text-center"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const clean = newProductName.trim();
+                    if (!clean) return;
+                    setEditingItems((prev) => [
+                      ...prev,
+                      { name: clean, code: clean, quantity: newProductQty, unit: "Nos" },
+                    ]);
+                    setNewProductName("");
+                    setNewProductQty(1);
+                  }}
+                  className="px-3 py-2 rounded-xl bg-secondary hover:bg-secondary/80 text-xs font-semibold cursor-pointer"
+                >
+                  + Add
+                </button>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingReq(null)}
+                className="px-4 py-2 rounded-xl border border-border text-xs font-medium cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={savingEdit || editingItems.length === 0}
+                onClick={async () => {
+                  setSavingEdit(true);
+                  try {
+                    await apiPatch(`/requests/${editingReq.id}`, { items: editingItems });
+                    toast.success("Request items updated!");
+                    setEditingReq(null);
+                    if (typeof loadRequests === "function") loadRequests();
+                  } catch (err) {
+                    toast.error(err.message || "Failed to update request.");
+                  } finally {
+                    setSavingEdit(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              >
+                {savingEdit ? "Saving..." : "Save Changes"}
               </button>
             </div>
           </div>

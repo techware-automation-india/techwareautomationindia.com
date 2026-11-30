@@ -21,6 +21,18 @@ import { toast } from "sonner";
 import { apiGet, apiPost, apiPatch, apiDelete } from "../../lib/api.js";
 import { formatTime12Hour } from "../../lib/timeFormat.js";
 
+const calcWorkingHours = (startTime, endTime) => {
+  if (!startTime || !endTime) return "—";
+  const [sh, sm] = String(startTime).split(":").map(Number);
+  const [eh, em] = String(endTime).split(":").map(Number);
+  if (Number.isNaN(sh) || Number.isNaN(sm) || Number.isNaN(eh) || Number.isNaN(em)) return "—";
+  let diff = eh * 60 + em - (sh * 60 + sm);
+  if (diff <= 0) diff += 24 * 60;
+  const hrs = Math.floor(diff / 60);
+  const mins = diff % 60;
+  return mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;
+};
+
 // ── shared styles ─────────────────────────────────────────────────────────────
 const inputClass =
   "w-full px-4 py-2.5 rounded-lg border border-border bg-background text-foreground placeholder:text-muted-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 transition-shadow";
@@ -420,6 +432,15 @@ const ShiftsPanel = () => {
               }
               required
             />
+            <div>
+              <label className="text-sm font-medium mb-1.5 block">
+                Working Hours
+              </label>
+              <div className="px-4 py-2.5 rounded-lg border border-border bg-secondary/30 text-sm font-semibold text-foreground flex items-center gap-2">
+                <Clock className="h-4 w-4 text-primary shrink-0" />
+                <span>{calcWorkingHours(form.startTime, form.endTime)}</span>
+              </div>
+            </div>
             <div className="sm:col-span-2">
               <label className="text-sm font-medium mb-1.5 block">
                 Description
@@ -523,6 +544,7 @@ const ShiftsPanel = () => {
                   <th className="px-5 py-3 text-left">Shift Name</th>
                   <th className="px-5 py-3 text-left">Start Time</th>
                   <th className="px-5 py-3 text-left">End Time</th>
+                  <th className="px-5 py-3 text-left">Working Hours</th>
                   <th className="px-5 py-3 text-left">Description</th>
                   <th className="px-5 py-3 text-center">Default</th>
                   <th className="px-5 py-3 text-center">Status</th>
@@ -541,6 +563,9 @@ const ShiftsPanel = () => {
                     </td>
                     <td className="px-5 py-3 font-mono">
                       {formatTime12Hour(s.endTime)}
+                    </td>
+                    <td className="px-5 py-3 font-medium text-primary">
+                      {calcWorkingHours(s.startTime, s.endTime)}
                     </td>
                     <td className="px-5 py-3 text-muted-foreground max-w-[200px] truncate">
                       {s.description || "—"}

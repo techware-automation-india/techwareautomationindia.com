@@ -14,6 +14,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { apiGet } from "../../lib/api.js";
+import { customerModules } from "../modules.js";
 import { toast } from "sonner";
 
 const Overview = () => {
@@ -119,9 +120,19 @@ const Overview = () => {
   ];
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto animate-in fade-in duration-300">
+    <div className="relative space-y-6 max-w-7xl mx-auto animate-in fade-in duration-300">
+      {/* Transparent Company Logo Watermark */}
+      <div className="pointer-events-none select-none fixed inset-0 flex items-center justify-center z-0 overflow-hidden">
+        <img
+          src="/techwareLogo.svg"
+          alt=""
+          aria-hidden="true"
+          className="w-[420px] h-[420px] object-contain opacity-[0.06]"
+        />
+      </div>
+
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl lg:text-3xl font-bold tracking-tight text-foreground">
             Customer Portal
@@ -130,178 +141,38 @@ const Overview = () => {
             Track your automation projects, service requests, and technical documents.
           </p>
         </div>
-        <div className="flex items-center gap-2.5">
-          <Link
-            to="/customer/documents"
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-border bg-card hover:bg-muted text-xs font-semibold transition-colors"
-          >
-            <FileText className="h-4 w-4" />
-            <span>Documents</span>
-          </Link>
-          <Link
-            to="/customer/requests"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 transition-opacity shadow-xs"
-          >
-            <Plus className="h-4 w-4" />
-            <span>New Request</span>
-          </Link>
-        </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {statCards.map((card) => {
-          const Icon = card.icon;
-          return (
-            <Link
-              key={card.label}
-              to={card.link}
-              className="group p-5 rounded-2xl border border-border bg-card hover:border-primary/40 hover:shadow-sm transition-all flex items-center justify-between"
-            >
-              <div>
-                <p className="text-xs font-medium text-muted-foreground">{card.label}</p>
-                <p className="text-2xl font-bold mt-1 text-foreground">
-                  {loading ? "—" : card.value}
-                </p>
-              </div>
-              <div className={`p-3 rounded-xl ${card.accent}`}>
-                <Icon className="h-5 w-5" />
-              </div>
-            </Link>
-          );
-        })}
-      </div>
-
-      {/* Main Content Grid */}
-      <div className="grid lg:grid-cols-2 gap-6">
-        {/* Recent Projects */}
-        <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-semibold text-base flex items-center gap-2">
-              <FolderKanban className="h-4 w-4 text-primary" />
-              Recent Projects
-            </h2>
-            <Link
-              to="/customer/projects"
-              className="text-xs font-medium text-primary hover:underline inline-flex items-center gap-1"
-            >
-              View all <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-
-          {loading ? (
-            <div className="py-10 flex justify-center text-muted-foreground">
-              <Loader2 className="h-5 w-5 animate-spin" />
-            </div>
-          ) : recentProjects.length === 0 ? (
-            <div className="py-8 text-center text-sm text-muted-foreground border border-dashed border-border rounded-xl">
-              No projects assigned yet.
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {recentProjects.slice(0, 5).map((proj) => (
-                <div
-                  key={proj.id}
-                  className="p-3.5 rounded-xl border border-border/70 bg-background/50 flex items-center justify-between gap-3"
+      {/* All Portal Modules */}
+      <div className="relative z-10 space-y-4">
+        <h2 className="font-semibold text-base text-foreground">All Modules</h2>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          {customerModules
+            .filter((mod) => mod.key !== "overview")
+            .map((mod) => {
+              const Icon = mod.icon;
+              return (
+                <Link
+                  key={mod.key}
+                  to={mod.path}
+                  className="group p-6 min-h-[120px] rounded-2xl border border-border bg-card hover:border-primary/40 hover:shadow-sm transition-all flex items-center gap-4"
                 >
-                  <div className="min-w-0">
-                    <p className="font-medium text-sm truncate">{proj.name || proj.title}</p>
-                    <p className="text-xs text-muted-foreground truncate">
-                      {proj.description || "Automation deployment"}
+                  <div className="p-3.5 rounded-xl bg-primary/10 text-primary shrink-0">
+                    <Icon className="h-6 w-6" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-base group-hover:text-primary transition-colors">
+                      {mod.label}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
+                      {mod.description}
                     </p>
                   </div>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border shrink-0 ${getStatusStyle(
-                      proj.status
-                    )}`}
-                  >
-                    {proj.status?.replace("_", " ") || "ACTIVE"}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
+                  <ArrowRight className="h-4.5 w-4.5 text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5 transition-all shrink-0" />
+                </Link>
+              );
+            })}
         </div>
-
-        {/* Recent Service Requests */}
-        <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-semibold text-base flex items-center gap-2">
-              <Wrench className="h-4 w-4 text-primary" />
-              Recent Service Requests
-            </h2>
-            <Link
-              to="/customer/requests"
-              className="text-xs font-medium text-primary hover:underline inline-flex items-center gap-1"
-            >
-              View all <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-
-          {loading ? (
-            <div className="py-10 flex justify-center text-muted-foreground">
-              <Loader2 className="h-5 w-5 animate-spin" />
-            </div>
-          ) : recentRequests.length === 0 ? (
-            <div className="py-8 text-center text-sm text-muted-foreground border border-dashed border-border rounded-xl space-y-2">
-              <p>No service requests raised yet.</p>
-              <Link
-                to="/customer/requests"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-              >
-                <Plus className="h-3.5 w-3.5" /> Raise a Request
-              </Link>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {recentRequests.slice(0, 5).map((req) => (
-                <div
-                  key={req.id}
-                  className="p-3.5 rounded-xl border border-border/70 bg-background/50 flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <p className="font-medium text-sm truncate">{req.title || req.subject}</p>
-                    <p className="text-xs text-muted-foreground truncate">
-                      {req.createdAt ? new Date(req.createdAt).toLocaleDateString() : "Recent"}
-                    </p>
-                  </div>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border shrink-0 ${getStatusStyle(
-                      req.status
-                    )}`}
-                  >
-                    {req.status || "PENDING"}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Quick Access */}
-      <div className="grid sm:grid-cols-3 gap-4">
-        {quickLinks.map((item) => {
-          const Icon = item.icon;
-          return (
-            <Link
-              key={item.title}
-              to={item.to}
-              className="group p-4 rounded-2xl border border-border bg-card hover:border-primary/40 transition-all flex items-center gap-3.5"
-            >
-              <div className={`p-2.5 rounded-xl ${item.accent}`}>
-                <Icon className="h-5 w-5" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="font-semibold text-sm group-hover:text-primary transition-colors">
-                  {item.title}
-                </p>
-                <p className="text-xs text-muted-foreground truncate">{item.desc}</p>
-              </div>
-              <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5 transition-all" />
-            </Link>
-          );
-        })}
       </div>
     </div>
   );

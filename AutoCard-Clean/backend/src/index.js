@@ -6,12 +6,14 @@ import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
 import prisma from "./prismaClient.js";
+import { startDailyShortageEmailScheduler } from "./utils/shortageEmailScheduler.js";
 import authRouter from "./routes/auth.js";
 import employeesRouter from "./routes/employees.js";
 // CUSTOMER ROUTES COMMENTED OUT
 // import customersRouter from "./routes/customers.js";
 import onboardingRouter from "./routes/onboarding.js";
 import requestsRouter, { expireStaleApprovedRequests } from "./routes/requests.js";
+import salesProductsRouter from "./routes/salesProducts.js";
 import leaveTypesRouter from "./routes/leaveTypes.js";
 import leaveRouter from "./routes/leave.js";
 import holidaysRouter from "./routes/holidays.js";
@@ -270,6 +272,7 @@ app.use("/api/employees", employeesRouter);
 app.use("/api/customers", customersRouter);
 app.use("/api/onboarding", onboardingRouter);
 app.use("/api/requests", requestsRouter);
+app.use("/api/sales-products", salesProductsRouter);
 app.use("/api/leave-types", leaveTypesRouter);
 app.use("/api/leave", leaveRouter);
 app.use("/api/holidays", holidaysRouter);
@@ -305,6 +308,7 @@ if (process.env.VERCEL !== "1") {
 
     // Auto-clean stale approved uncollected inventory requests every 30 minutes
     try {
+      startDailyShortageEmailScheduler();
       expireStaleApprovedRequests();
       setInterval(() => {
         expireStaleApprovedRequests();

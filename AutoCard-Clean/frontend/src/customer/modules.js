@@ -21,13 +21,6 @@ export const customerModules = [
     description: "Overview of your projects and requests.",
   },
   {
-    key: "profile",
-    label: "My Profile",
-    path: "/customer/profile",
-    icon: UserCircle,
-    description: "View and edit your profile details.",
-  },
-  {
     key: "projects",
     label: "My Projects",
     path: "/customer/projects",
@@ -47,6 +40,13 @@ export const customerModules = [
     path: "/customer/catalog",
     icon: ShoppingBag,
     description: "Browse automation parts, sizes, and place order requests.",
+  },
+  {
+    key: "orders",
+    label: "My Orders",
+    path: "/customer/orders",
+    icon: Receipt,
+    description: "View and track your submitted product orders.",
   },
   
   {

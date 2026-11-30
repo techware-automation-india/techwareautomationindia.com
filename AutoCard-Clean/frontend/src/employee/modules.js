@@ -41,6 +41,13 @@ const defaultModules = [
     description: "View your personal attendance history.",
   },
   {
+    key: "academic-calendar",
+    label: "Academic Calendar",
+    path: "/employee/academic-calendar",
+    icon: CalendarDays,
+    description: "View leave balances, holidays, and leave history.",
+  },
+  {
     key: "requests",
     label: "Requests",
     path: "/employee/requests",

@@ -1381,7 +1381,7 @@ const MarkAttendance = () => {
             type="button"
             onClick={() => {
               const dateParam = todayDateKey ? `&date=${todayDateKey}` : "";
-              if (hasCheckedIn || isCorrectionPending || isCheckInLocationApprovalPending) {
+              if (hasCheckedIn || isCorrectionPending) {
                 navigate(`/employee/requests/forgot-punch?mode=time-edit${dateParam}`);
               } else {
                 navigate("/employee/requests/forgot-punch");

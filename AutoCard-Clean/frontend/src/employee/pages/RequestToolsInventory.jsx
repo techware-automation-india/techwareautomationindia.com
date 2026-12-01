@@ -2256,48 +2256,7 @@ export default function RequestToolsInventory() {
                               />
                             )}
                           </div>
-                        ) : (
-                          <input
-                            type="text"
-                            required
-                            placeholder="e.g. Multimeter, Hammer Drill, Conveyor Motor, Cable Ties..."
-                            value={item.itemName}
-                            onChange={(e) => handleItemChange(item.id, "itemName", e.target.value)}
-                            className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 font-medium"
-                          />
-                        )}
-                      </div>
-
-                      {/* Quantity & Unit Details */}
-                      <div className="grid grid-cols-2 gap-3 md:col-span-2">
-                        <div>
-                          <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
-                            Quantity <span className="text-rose-500">*</span>
-                          </label>
-                          <input
-                            type="number"
-                            min="1"
-                            max="500"
-                            required
-                            value={item.quantity}
-                            onChange={(e) =>
-                              handleItemChange(item.id, "quantity", Math.max(1, parseInt(e.target.value) || 1))
-                            }
-                            className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 font-medium"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
-                            Unit
-                          </label>
-                          <input
-                            type="text"
-                            value={item.unit || "Nos"}
-                            onChange={(e) => handleItemChange(item.id, "unit", e.target.value)}
-                            placeholder="Nos, Set, Pcs, Mtr..."
-                            className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 font-medium"
-                          />
-                        </div>
+                        ) : null}
                       </div>
                     </>
                   )}

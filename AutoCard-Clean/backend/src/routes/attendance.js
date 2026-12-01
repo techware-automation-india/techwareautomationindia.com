@@ -98,8 +98,19 @@ const getShiftWorkingHours = (shift) => {
   return parseFloat((diff / 60).toFixed(2));
 };
 
-const getEmployeeShiftHours = async (employeeId) => {
+const getEmployeeShiftHours = async (employeeId, dateOrKey = null) => {
   try {
+    if (employeeId && dateOrKey) {
+      const dateKey = typeof dateOrKey === "string" ? dateOrKey.slice(0, 10) : formatDateKey(dateOrKey);
+      const range = dateKey ? getAttendanceDayRange(dateKey) : null;
+      if (range) {
+        const roster = await prisma.rosterEntry.findFirst({
+          where: { employeeId, date: { gte: range.start, lte: range.end } },
+          select: { shift: { select: { startTime: true, endTime: true } } },
+        });
+        if (roster?.shift) return getShiftWorkingHours(roster.shift);
+      }
+    }
     const profile = employeeId
       ? await prisma.employeeProfile.findUnique({
           where: { id: employeeId },
@@ -150,10 +161,11 @@ const calculateOvertimeHours = (workedHours, isHolidayOrSunday = false, regularH
   return parseFloat((roundedOtMinutes / 60).toFixed(2));
 };
 
-const isShortDayHours = (workedHours, isHolidayOrSunday = false) => {
+const isShortDayHours = (workedHours, isHolidayOrSunday = false, regularHours = REGULAR_WORKING_HOURS) => {
   if (isHolidayOrSunday || workedHours == null) return false;
   const hours = Number(workedHours);
-  return Number.isFinite(hours) && hours > 0 && hours < REGULAR_WORKING_HOURS;
+  const threshold = Number.isFinite(Number(regularHours)) && Number(regularHours) > 0 ? Number(regularHours) : REGULAR_WORKING_HOURS;
+  return Number.isFinite(hours) && hours > 0 && hours < threshold;
 };
 
 const parseLocationString = (location) => {
@@ -741,6 +753,8 @@ router.get("/me", requireAuth, async (req, res) => {
       return null;
     };
 
+    const employeeShiftHours = await getEmployeeShiftHours(profile.id);
+
     const attendanceByDate = new Map(
       records.map((r) => [formatDateKey(r.date), r]),
     );
@@ -792,16 +806,15 @@ router.get("/me", requireAuth, async (req, res) => {
           attendance.workedHours ??
           calculateWorkedHours(attendance.checkIn, attendance.checkOut);
 
+        const dayShift = getAssignedShiftForDate(key, attendance);
+        const dayShiftHours = dayShift ? getShiftWorkingHours(dayShift) : employeeShiftHours;
         const isHolOrSun = !isWorkingDay(key) || holidayByDate.has(key);
-        const shiftHours = await getEmployeeShiftHours(employee.id);
-      const overtimeHours = calculateOvertimeHours(workedHours, isHolOrSun, shiftHours);
-        const isShortDay = isShortDayHours(workedHours, isHolOrSun);
+        const overtimeHours = calculateOvertimeHours(workedHours, isHolOrSun, dayShiftHours);
+        const isShortDay = isShortDayHours(workedHours, isHolOrSun, dayShiftHours);
 
         if (isShortDay) {
           summary.SHORT_DAY += 1;
         }
-
-        const dayShift = getAssignedShiftForDate(key, attendance);
 
         populatedRecords.push({
           id: attendance.id,
@@ -4098,15 +4111,15 @@ router.get("/register/weekly", async (req, res) => {
           workedHours = calculateWorkedHours(checkIn, checkOut);
         }
 
+        const dayShift = getAssignedShiftForEmployeeDate(employee, dateKey, attendance);
+        const shiftHours = dayShift ? getShiftWorkingHours(dayShift) : await getEmployeeShiftHours(employee.id, date);
         const isHolOrSun = Boolean(holiday || !isWorkingDay(date));
-        const shiftHours = await getEmployeeShiftHours(employee.id);
-      const overtimeHours = calculateOvertimeHours(workedHours, isHolOrSun, shiftHours);
-        const isShortDay = isShortDayHours(workedHours, isHolOrSun);
+        const overtimeHours = calculateOvertimeHours(workedHours, isHolOrSun, shiftHours);
+        const isShortDay = isShortDayHours(workedHours, isHolOrSun, shiftHours);
+        if (status === "SHORT_DAY" && !isShortDay) status = "PRESENT";
 
         if (summary[status] !== undefined) summary[status] += 1;
         if (isShortDay) summary.SHORT_DAY += 1;
-
-        const dayShift = getAssignedShiftForEmployeeDate(employee, dateKey, attendance);
 
         records.push({
           id: attendance?.id ?? `${employee.id}-${dateKey}`,
@@ -4481,7 +4494,7 @@ router.get(
         return null;
       };
 
-      const attendanceByDate = new Map(
+    const attendanceByDate = new Map(
         records.map((r) => [getIndiaDateKey(r.date), r]),
       );
       const holidayByDate = new Map(
@@ -4559,14 +4572,15 @@ router.get(
               ? calculateWorkedHours(effectiveCheckIn, effectiveCheckOut)
               : (existing.workedHours ?? calculateWorkedHours(existing.checkIn, existing.checkOut));
 
+          const dayShift = getAssignedShiftForDate(key, existing);
+          const dayShiftHours = dayShift ? getShiftWorkingHours(dayShift) : REGULAR_WORKING_HOURS;
           const isHolOrSun = Boolean(holidayObj || isSunday);
-          const overtimeHours = calculateOvertimeHours(calculatedWorkedHours, isHolOrSun);
-          const isShortDay = isShortDayHours(calculatedWorkedHours, isHolOrSun);
+          const overtimeHours = calculateOvertimeHours(calculatedWorkedHours, isHolOrSun, dayShiftHours);
+          const isShortDay = isShortDayHours(calculatedWorkedHours, isHolOrSun, dayShiftHours);
+          if (status === "SHORT_DAY" && !isShortDay) status = "PRESENT";
 
           if (summary[status] !== undefined) summary[status] += 1;
           if (isShortDay) summary.SHORT_DAY += 1;
-
-          const dayShift = getAssignedShiftForDate(key, existing);
 
           const isLocAppr = pendingCorrection?.isLocationApproval;
           const pendingLabel = isLocAppr
@@ -4760,7 +4774,7 @@ router.get(
       });
     } catch (err) {
       console.error("Get attendance error:", err);
-      res.status(500).json({ message: "Failed to load attendance." });
+      res.status(500).json({ message: err.message || "Failed to load attendance." });
     }
   },
 );

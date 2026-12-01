@@ -386,7 +386,7 @@ const ItemCardModal = ({
       const uploaded = res?.photoUrl || res?.url || res?.img;
       if (uploaded) {
         setPhotoUrl(uploaded);
-        toast.success("Photo uploaded to Hostinger server successfully!");
+        toast.success("Image saved in database.");
       } else {
         toast.error("Upload succeeded but no photo URL was returned.");
       }

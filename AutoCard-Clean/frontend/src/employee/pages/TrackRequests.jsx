@@ -2888,6 +2888,15 @@ const TrackRequests = ({ isAdmin = false }) => {
                               >
                                 <X className="h-4 w-4" /> Item Not Found
                               </button>
+
+                              {/* 3. VIEW ITEM LIST BUTTON */}
+                              <button
+                                type="button"
+                                onClick={() => setReasonModal(request)}
+                                className="flex items-center justify-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-4 py-2.5 text-xs font-bold text-primary hover:bg-primary/20 transition cursor-pointer"
+                              >
+                                <ClipboardList className="h-4 w-4" /> View Item List
+                              </button>
                             </div>
                           </div>
                         )}

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import {
   CalendarRange,
   Loader2,
@@ -198,24 +198,13 @@ const Roster = () => {
   }, [loadRoster]);
 
   // ── navigation ───────────────────────────────────────────────────────────
- const prevMonth = () => {
-  const currentYear = today.getFullYear();
-  const currentMonth = today.getMonth() + 1;
-
-  // Past months are locked
-  if (
-    year < currentYear ||
-    (year === currentYear && month <= currentMonth)
-  ) {
-    return;
-  }
-
-  if (month === 1) {
-    setYear((y) => y - 1);
-    setMonth(12);
-  } else {
-    setMonth((m) => m - 1);
-  }
+  const prevMonth = () => {
+    if (month === 1) {
+      setYear((y) => y - 1);
+      setMonth(12);
+    } else {
+      setMonth((m) => m - 1);
+    }
 };
   const nextMonth = () => {
     if (month === 12) {
@@ -545,7 +534,7 @@ const Roster = () => {
           />
 
           {/* Form Card */}
-          <div className="relative bg-background rounded-2xl border border-border shadow-xl w-full max-w-4xl max-h-[90vh] overflow-y-auto p-6">
+          <div className="relative bg-background rounded-2xl border border-border shadow-xl w-full max-w-4xl overflow-visible p-6">
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-display text-base font-semibold">
                 Add Roster Entry
@@ -566,6 +555,12 @@ const Roster = () => {
               className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"
             >
               <div className="relative">
+                {employeeDropdownOpen && (
+                  <div
+                    className="fixed inset-0 z-10"
+                    onClick={() => setEmployeeDropdownOpen(false)}
+                  />
+                )}
                 <label className="text-sm font-medium mb-1.5 block">
                   Employees <span className="text-destructive">*</span>
                 </label>

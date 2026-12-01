@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import PDFDocument from "pdfkit";
 import path from "path";
 import { fileURLToPath } from "url";
 const __filename = fileURLToPath(import.meta.url);
@@ -1125,6 +1126,38 @@ Techware Automation India — HR Team
   }
 };
 
+const buildShortagePdfBuffer = ({ title, subtitle, rows }) =>
+  new Promise((resolve, reject) => {
+    try {
+      const doc = new PDFDocument({ margin: 40, size: "A4" });
+      const chunks = [];
+      doc.on("data", (c) => chunks.push(c));
+      doc.on("end", () => resolve(Buffer.concat(chunks)));
+      doc.on("error", reject);
+
+      doc.fontSize(16).fillColor("#111827").text("Techware Automation India", { align: "left" });
+      doc.fontSize(13).fillColor("#dc2626").text(title, { align: "left" });
+      if (subtitle) {
+        doc.moveDown(0.3).fontSize(10).fillColor("#4b5563").text(subtitle);
+      }
+      doc.moveDown(0.8);
+
+      rows.forEach((r, idx) => {
+        doc
+          .fontSize(10)
+          .fillColor("#111827")
+          .text(
+            `${idx + 1}. ${r.name}  |  Category: ${r.categoryPath || r.rootPath || "—"}  |  Requested: ${r.requestedQty} ${r.unit || "Nos"}  |  In Stock: ${r.availableQty} ${r.unit || "Nos"}  |  Shortage: ${r.shortageQty} ${r.unit || "Nos"}`,
+            { lineGap: 3 }
+          );
+      });
+
+      doc.end();
+    } catch (e) {
+      reject(e);
+    }
+  });
+
 /**
  * Send immediate shortage alert email (for Urgent / Emergency requests)
  */
@@ -1144,25 +1177,46 @@ export const sendShortageAlertEmail = async ({
       .map(
         (it) =>
           `<tr>
-            <td style="padding:8px 12px;border:1px solid #e5e7eb;">${it.name}</td>
-            <td style="padding:8px 12px;border:1px solid #e5e7eb;text-align:center;">${it.requestedQty} ${it.unit || "Nos"}</td>
-            <td style="padding:8px 12px;border:1px solid #e5e7eb;text-align:center;">${it.availableQty} ${it.unit || "Nos"}</td>
-            <td style="padding:8px 12px;border:1px solid #e5e7eb;text-align:center;color:#dc2626;font-weight:bold;">${it.shortageQty} ${it.unit || "Nos"}</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;color:#4b5563;">${it.categoryPath || it.rootPath || "—"}</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;font-weight:600;color:#111827;">${it.name}</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;text-align:center;">${it.requestedQty} ${it.unit || "Nos"}</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;text-align:center;">${it.availableQty} ${it.unit || "Nos"}</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;text-align:center;color:#dc2626;font-weight:700;">${it.shortageQty} ${it.unit || "Nos"}</td>
           </tr>`
       )
       .join("");
+
+const hasLogo = fs.existsSync(logoPath);
+    const pdfBuffer = await buildShortagePdfBuffer({
+      title: "Emergency Item Shortage Alert",
+      subtitle: `Requested By: ${requestedBy || "Employee"}  |  Urgency: ${urgency || "Emergency"}  |  Request: #${String(requestId || "").slice(0, 8)}`,
+      rows: items,
+    });
 
     const info = await transporter.sendMail({
       from: process.env.EMAIL_USER,
       to: toEmails.join(", "),
       subject: `[${String(urgency || "EMERGENCY").toUpperCase()}] Item Shortage Alert — Request #${String(requestId || "").slice(0, 8)}`,
+      attachments: [
+        {
+          filename: `shortage-alert-${String(requestId || "report").slice(0, 8)}.pdf`,
+          content: pdfBuffer,
+          contentType: "application/pdf",
+        },
+        ...(hasLogo ? [{ filename: "techwareLogo.png", path: logoPath, cid: "techwareLogo" }] : []),
+      ],
       html: `
-        <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:680px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
+        <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:720px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
           <div style="background:linear-gradient(135deg,#dc2626,#b91c1c);padding:20px 24px;color:#ffffff;">
+            ${hasLogo ? `<img src="cid:techwareLogo" alt="Techware Automation India" style="height:36px;width:auto;margin-bottom:8px;background:#ffffff;padding:4px 8px;border-radius:6px;display:block;" />` : ""}
             <div style="font-size:12px;text-transform:uppercase;letter-spacing:1px;opacity:0.9;">Techware Automation India • Inventory Alert</div>
             <h2 style="margin:6px 0 0;font-size:20px;font-weight:700;">Emergency Item Shortage Alert</h2>
           </div>
           <div style="padding:24px;">
+            <p style="color:#374151;font-size:14px;margin:0 0 14px;">
+              Dear Team,<br/>
+              An urgent/emergency item request has been submitted, and the following item(s) are currently short in stock. Please arrange restocking at the earliest.
+            </p>
             <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:14px 16px;margin-bottom:18px;font-size:13px;color:#374151;line-height:1.6;">
               <div><strong>Requested By:</strong> ${requestedBy || "Employee"}</div>
               <div><strong>Urgency Level:</strong> <span style="color:#dc2626;font-weight:700;">${urgency || "Emergency"}</span></div>
@@ -1171,6 +1225,7 @@ export const sendShortageAlertEmail = async ({
             <table style="width:100%;border-collapse:collapse;font-size:13px;">
               <thead>
                 <tr style="background:#f9fafb;border-bottom:2px solid #e5e7eb;">
+                  <th style="padding:10px 12px;text-align:left;color:#374151;">Category (Root 1–4)</th>
                   <th style="padding:10px 12px;text-align:left;color:#374151;">Item Name</th>
                   <th style="padding:10px 12px;text-align:center;color:#374151;">Requested</th>
                   <th style="padding:10px 12px;text-align:center;color:#374151;">In Stock</th>
@@ -1180,7 +1235,7 @@ export const sendShortageAlertEmail = async ({
               <tbody>${rowsHtml}</tbody>
             </table>
             <p style="margin-top:20px;font-size:12px;color:#6b7280;">
-              Please arrange restocking in Inventory at the earliest.
+              Once the above items are added back to Inventory, this alert will automatically clear.
             </p>
           </div>
         </div>
@@ -1207,23 +1262,40 @@ export const sendDailyShortageDigestEmail = async ({ toEmails, shortages, dateLa
       .map(
         (s) =>
           `<tr>
-            <td style="padding:8px 12px;border:1px solid #e5e7eb;">#${String(s.requestId || "").slice(0, 8)}</td>
-            <td style="padding:8px 12px;border:1px solid #e5e7eb;">${s.requestedBy || "Employee"}</td>
-            <td style="padding:8px 12px;border:1px solid #e5e7eb;">${s.name}</td>
-            <td style="padding:8px 12px;border:1px solid #e5e7eb;text-align:center;">${s.requestedQty} ${s.unit || "Nos"}</td>
-            <td style="padding:8px 12px;border:1px solid #e5e7eb;text-align:center;">${s.availableQty} ${s.unit || "Nos"}</td>
-            <td style="padding:8px 12px;border:1px solid #e5e7eb;text-align:center;color:#d97706;font-weight:bold;">${s.shortageQty} ${s.unit || "Nos"}</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;">#${String(s.requestId || "").slice(0, 8)}</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;">${s.requestedBy || "Employee"}</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;color:#4b5563;">${s.categoryPath || s.rootPath || "—"}</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;font-weight:600;color:#111827;">${s.name}</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;text-align:center;">${s.requestedQty} ${s.unit || "Nos"}</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;text-align:center;">${s.availableQty} ${s.unit || "Nos"}</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;text-align:center;color:#d97706;font-weight:700;">${s.shortageQty} ${s.unit || "Nos"}</td>
           </tr>`
       )
       .join("");
+
+const hasLogo = fs.existsSync(logoPath);
+    const pdfBuffer = await buildShortagePdfBuffer({
+      title: "Daily Item Shortage Summary (6:00 PM)",
+      subtitle: `Date: ${dateLabel || new Date().toLocaleDateString("en-IN")}`,
+      rows: shortages,
+    });
 
     const info = await transporter.sendMail({
       from: process.env.EMAIL_USER,
       to: toEmails.join(", "),
       subject: `Daily Item Shortage Summary (6:00 PM) — ${dateLabel || new Date().toLocaleDateString("en-IN")}`,
+      attachments: [
+        {
+          filename: `daily-shortage-summary-${String(dateLabel || "today").replace(/[^\w-]+/g, "-")}.pdf`,
+          content: pdfBuffer,
+          contentType: "application/pdf",
+        },
+        ...(hasLogo ? [{ filename: "techwareLogo.png", path: logoPath, cid: "techwareLogo" }] : []),
+      ],
       html: `
         <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:740px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
           <div style="background:linear-gradient(135deg,#1e293b,#0f172a);padding:20px 24px;color:#ffffff;">
+            ${hasLogo ? `<img src="cid:techwareLogo" alt="Techware Automation India" style="height:36px;width:auto;margin-bottom:8px;background:#ffffff;padding:4px 8px;border-radius:6px;display:block;" />` : ""}
             <div style="font-size:12px;text-transform:uppercase;letter-spacing:1px;opacity:0.85;">Techware Automation India • Daily 6:00 PM Digest</div>
             <h2 style="margin:6px 0 0;font-size:20px;font-weight:700;">Daily Item Shortage Summary</h2>
           </div>
@@ -1236,6 +1308,7 @@ export const sendDailyShortageDigestEmail = async ({ toEmails, shortages, dateLa
                 <tr style="background:#f9fafb;border-bottom:2px solid #e5e7eb;">
                   <th style="padding:10px 12px;text-align:left;color:#374151;">Request</th>
                   <th style="padding:10px 12px;text-align:left;color:#374151;">Requested By</th>
+                  <th style="padding:10px 12px;text-align:left;color:#374151;">Category (Root 1–4)</th>
                   <th style="padding:10px 12px;text-align:left;color:#374151;">Item Name</th>
                   <th style="padding:10px 12px;text-align:center;color:#374151;">Requested</th>
                   <th style="padding:10px 12px;text-align:center;color:#374151;">In Stock</th>

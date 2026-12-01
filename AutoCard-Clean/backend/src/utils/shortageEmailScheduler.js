@@ -7,7 +7,7 @@ import { sendShortageAlertEmail, sendDailyShortageDigestEmail } from "./emailSer
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const dataDir = path.resolve(__dirname, "../../data");
-const alertSettingsPath = path.join(dataDir, "alert-settings.json");
+const alertSettingsPath = path.join(dataDir, "inventory-alert-settings.json");
 const pendingShortagesPath = path.join(dataDir, "pending-shortage-emails.json");
 
 function getRecipientEmails() {
@@ -52,14 +52,17 @@ function writePendingShortages(list) {
  * - Normal urgency -> queued for daily 5:00 PM digest email
  * - Urgent / Emergency -> sent immediately
  */
-export async function handleShortageEmailOnRequest({ requestId, requestedBy, urgency, shortItems }) {
+export async function handleShortageEmailOnRequest({ requestId, requestedBy, requestedByEmail, urgency, shortItems }) {
   if (!Array.isArray(shortItems) || shortItems.length === 0) return;
 
   const normalizedUrgency = String(urgency || "Normal").trim().toUpperCase();
-  const isImmediate = normalizedUrgency === "EMERGENCY" || normalizedUrgency === "EMG";
+  const isImmediate = normalizedUrgency.includes("EMERGENCY") || normalizedUrgency.includes("EMG");
 
   if (isImmediate) {
-    const toEmails = getRecipientEmails();
+    const baseEmails = getRecipientEmails();
+    const toEmails = requestedByEmail
+      ? [...new Set([...baseEmails, String(requestedByEmail).trim().toLowerCase()])]
+      : baseEmails;
     if (toEmails.length > 0) {
       await sendShortageAlertEmail({
         toEmails,
@@ -78,6 +81,7 @@ export async function handleShortageEmailOnRequest({ requestId, requestedBy, urg
     pending.push({
       requestId,
       requestedBy,
+      requestedByEmail: requestedByEmail ? String(requestedByEmail).trim().toLowerCase() : null,
       inventoryItemId: item.inventoryItemId || null,
       name: item.name,
       requestedQty: item.requestedQty,
@@ -133,7 +137,9 @@ export function startDailyShortageEmailScheduler() {
         return;
       }
 
-      const toEmails = getRecipientEmails();
+      const baseEmails = getRecipientEmails();
+      const userEmails = stillShort.map((s) => s.requestedByEmail).filter(Boolean);
+      const toEmails = [...new Set([...baseEmails, ...userEmails])];
       if (toEmails.length === 0) {
         lastSentDateKey = dateKey;
         return;

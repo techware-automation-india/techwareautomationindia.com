@@ -202,19 +202,24 @@ const AcademicCalendar = () => {
                       <span className="text-xs text-muted-foreground">Remaining</span>
                       <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{balance.remaining}</span>
                     </div>
-                    <div className="flex items-baseline justify-between pt-0.5">
-                      <span className="text-xs text-muted-foreground">Min Advance Notice</span>
-                      <span className="text-xs font-semibold text-foreground">
-                        {balance.minAdvanceNoticeDays ?? balance.leaveType?.minAdvanceNoticeDays ?? 0} days
-                      </span>
-                    </div>
-                    <div className="flex items-baseline justify-between pt-0.5">
-                      <span className="text-xs text-muted-foreground">Max Consecutive Days</span>
-                      <span className="text-xs font-semibold text-foreground">
-                        {balance.maxConsecutiveDays ?? balance.leaveType?.maxConsecutiveDays
-                          ? `${balance.maxConsecutiveDays ?? balance.leaveType?.maxConsecutiveDays} days`
-                          : "No limit"}
-                      </span>
+                    <div className="pt-2 mt-1 border-t border-border/60">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-primary mb-1.5">
+                        Leave Rules
+                      </div>
+                      <div className="flex items-baseline justify-between pt-0.5">
+                        <span className="text-xs text-muted-foreground">Min Advance Notice</span>
+                        <span className="text-xs font-semibold text-foreground">
+                          {balance.minAdvanceNoticeDays ?? balance.leaveType?.minAdvanceNoticeDays ?? 0} days
+                        </span>
+                      </div>
+                      <div className="flex items-baseline justify-between pt-0.5">
+                        <span className="text-xs text-muted-foreground">Max Consecutive Days</span>
+                        <span className="text-xs font-semibold text-foreground">
+                          {balance.maxConsecutiveDays ?? balance.leaveType?.maxConsecutiveDays
+                            ? `${balance.maxConsecutiveDays ?? balance.leaveType?.maxConsecutiveDays} days`
+                            : "No limit"}
+                        </span>
+                      </div>
                     </div>
                   </div>
 

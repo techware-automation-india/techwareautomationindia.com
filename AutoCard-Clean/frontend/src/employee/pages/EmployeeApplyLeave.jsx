@@ -181,6 +181,7 @@ const EmployeeApplyLeave = () => {
                 className={inputClass}
                 value={form.startDate}
                 min={today()}
+                disabled={!form.leaveTypeId}
                 onChange={(e) =>
                   setForm((p) => ({
                     ...p,
@@ -200,7 +201,7 @@ const EmployeeApplyLeave = () => {
                 className={inputClass}
                 value={form.endDate}
                 min={form.startDate}
-                disabled={form.startDate === today()}
+                disabled={!form.leaveTypeId || form.startDate === today()}
                 onChange={(e) => setForm((p) => ({ ...p, endDate: e.target.value }))}
               />
             </div>

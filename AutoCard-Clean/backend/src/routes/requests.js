@@ -1938,7 +1938,9 @@ router.post(["/my", "/"], async (req, res) => {
 
     // Check for item shortages and send immediate email (Urgent/Emergency) or queue for 5 PM digest (Normal)
     try {
-      const reqItems = Array.isArray(req.body?.items) ? req.body.items : [];
+      const reqItems = Array.isArray(req.body?.items) && req.body.items.length > 0
+        ? req.body.items
+        : extractRequestedItems(finalDescription);
       if (reqItems.length > 0) {
         const urgencyMatch = String(finalDescription || "").match(/Urgency Level:\s*([^\n\r]+)/i);
         const urgency = req.body?.urgencyLevel || (urgencyMatch ? urgencyMatch[1].trim() : "Normal");
@@ -1946,12 +1948,16 @@ router.post(["/my", "/"], async (req, res) => {
         for (const it of reqItems) {
           const requestedQty = Number(it.quantity ?? it.qty ?? 0);
           if (requestedQty <= 0) continue;
-          const inv = it.inventoryItemId
-            ? await prisma.inventoryItem.findUnique({ where: { id: it.inventoryItemId }, select: { name: true, quantity: true, unit: true } })
+          const itemId = it.inventoryItemId || it.productId || it.id || null;
+          let inv = itemId
+            ? await prisma.inventoryItem.findUnique({ where: { id: itemId }, select: { id: true, name: true, quantity: true, unit: true } })
             : null;
+          if (!inv && it.code) {
+            inv = await prisma.inventoryItem.findFirst({ where: { itemCode: it.code }, select: { id: true, name: true, quantity: true, unit: true } });
+          }
           if (inv && requestedQty > inv.quantity) {
             shortItems.push({
-              inventoryItemId: it.inventoryItemId,
+              inventoryItemId: inv.id,
               name: inv.name || it.name || "Item",
               requestedQty,
               availableQty: inv.quantity,
@@ -1964,6 +1970,7 @@ router.post(["/my", "/"], async (req, res) => {
           await handleShortageEmailOnRequest({
             requestId: createdRequest.id,
             requestedBy: req.user?.fullName || employee.employeeCode || "Employee",
+            requestedByEmail: req.user?.email || null,
             urgency,
             shortItems,
           });
@@ -3702,6 +3709,26 @@ async function validateInventoryStockAvailability(request, approvedMap = null) {
             reviewNote: `[ON_HOLD] Shortage remainder (${remainingShortages.map(s => `${s.remainingQty} ${s.unit}`).join(", ")}) awaiting warehouse restock.`,
           },
         });
+
+        try {
+          const urgencyMatch = String(request.description || "").match(/Urgency Level:\s*([^\n\r]+)/i);
+          const urgency = urgencyMatch ? urgencyMatch[1].trim() : "Normal";
+          await handleShortageEmailOnRequest({
+            requestId: createdShortageRequest.id,
+            requestedBy: request.employee?.user?.fullName || request.employee?.employeeCode || "Employee",
+            requestedByEmail: request.employee?.user?.email || null,
+            urgency,
+            shortItems: remainingShortages.map((s) => ({
+              name: s.name,
+              requestedQty: s.requestedQty,
+              availableQty: s.approvedQty,
+              shortageQty: s.remainingQty,
+              unit: s.unit || "Nos",
+            })),
+          });
+        } catch (shortErr) {
+          console.warn("⚠️ Partial approval shortage email error:", shortErr);
+        }
       }
 
       const finalReviewNote = await handleInventoryStockUpdate(request, note, false, approvedItemsList);

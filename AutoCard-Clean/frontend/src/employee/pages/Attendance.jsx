@@ -1422,21 +1422,6 @@ const Attendance = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="flex rounded-lg border border-border overflow-hidden">
-            {["table", "calendar"].map((v) => (
-              <button
-                key={v}
-                onClick={() => setView(v)}
-                className={`px-3 py-1.5 text-xs font-medium transition-colors capitalize ${
-                  view === v
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-background text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {v}
-              </button>
-            ))}
-          </div>
 
           <button
             type="button"
@@ -2013,7 +1998,7 @@ const Attendance = () => {
                   {records.map((r) => {
                     const isSunOrHolRow = new Date(r.date).getDay() === 0 || r.status === "HOLIDAY" || Boolean(holidayByDay[getIndiaDayNumber(r.date)]);
                     const rowWorkedHours = Number(r.workedHours ?? (r.checkIn && r.checkOut ? (new Date(r.checkOut) - new Date(r.checkIn)) / 3600000 : 0));
-                    const isShortDayRow = r && (r.isShortDay || (rowWorkedHours > 0 && rowWorkedHours < REGULAR_HOURS && !isSunOrHolRow && r.status !== "ON_LEAVE" && r.status !== "ABSENT"));
+                    const isShortDayRow = isShortDayRecord(r);
                     const meta = isShortDayRow ? STATUS_META.SHORT_DAY : (STATUS_META[r.status] ?? STATUS_META.PRESENT);
 
                     const rowOvertime = r.overtimeHours ?? getOvertimeHours(r.workedHours, isSunOrHolRow);

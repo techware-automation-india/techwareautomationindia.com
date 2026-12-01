@@ -146,6 +146,9 @@ const getNumericWorkedMinutes = (record) => {
 
 const getNumericOvertimeMinutes = (record, isHolidayOrSunday = false) => {
   if (!record) return 0;
+  if (record.overtimeHours != null && Number.isFinite(Number(record.overtimeHours))) {
+    return Math.max(0, Math.round(Number(record.overtimeHours) * 60));
+  }
   const effectiveHolOrSun = Boolean(isHolidayOrSunday || isRecordSundayOrHoliday(record));
   const workedMinutes = getNumericWorkedMinutes(record);
   if (workedMinutes <= 0) return 0;
@@ -157,8 +160,19 @@ const getNumericOvertimeMinutes = (record, isHolidayOrSunday = false) => {
     return roundedOtMinutes > 0 ? roundedOtMinutes : 0;
   }
 
-  if (workedHours <= 8) return 0;
-  const overtimeHours = workedHours - 8;
+  let thresholdHours = 8;
+  if (record.shift?.startTime && record.shift?.endTime) {
+    const [sh, sm] = String(record.shift.startTime).split(":").map(Number);
+    const [eh, em] = String(record.shift.endTime).split(":").map(Number);
+    if (!Number.isNaN(sh) && !Number.isNaN(sm) && !Number.isNaN(eh) && !Number.isNaN(em)) {
+      let diff = eh * 60 + em - (sh * 60 + sm);
+      if (diff <= 0) diff += 24 * 60;
+      thresholdHours = diff / 60;
+    }
+  }
+
+  if (workedHours <= thresholdHours) return 0;
+  const overtimeHours = workedHours - thresholdHours;
   const otMinutes = Math.round(overtimeHours * 60);
   const roundedOtMinutes = Math.floor(otMinutes / 15) * 15;
   return roundedOtMinutes > 0 ? roundedOtMinutes : 0;
@@ -4039,7 +4053,7 @@ const getRequestTypeInfo = (request, attendanceRecord) => {
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className="h-2 w-2 rounded-full bg-amber-500" />
-                    <span>Short Day (&lt;8h)</span>
+                    <span>Short Day (&lt; Shift)</span>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className="h-2 w-2 rounded-full bg-rose-500" />
@@ -5316,243 +5330,81 @@ const getRequestTypeInfo = (request, attendanceRecord) => {
                     </div>
                   </div>
                 ) : (
-                  <div className="min-w-[950px] p-4 bg-secondary/15">
-                    {/* Modern Calendar Weekday Headers */}
-                    <div className="grid grid-cols-7 gap-2.5 mb-2.5">
-                      {weekdays.map((w, wIdx) => {
-                        const isSunday = wIdx === 0;
-                        const isSaturday = wIdx === 6;
-                        return (
-                          <div
-                            key={w}
-                            className={`px-3 py-2.5 rounded-xl text-center text-xs font-bold tracking-wider uppercase transition-colors ${
-                              isSunday
-                                ? "bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-200/50 dark:border-rose-900/30"
-                                : isSaturday
-                                  ? "bg-blue-500/10 text-blue-800 dark:text-blue-300 border border-blue-500/20"
-                                  : "bg-blue-500/[0.04] dark:bg-blue-950/20 text-blue-950 dark:text-blue-200 border border-blue-600/20 shadow-2xs"
-                            }`}
-                          >
-                            {w}
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {/* Modern Calendar Month Grid */}
-                    <div className="grid grid-cols-7 gap-2.5">
-                      {calendarCells.map((day, idx) => {
-                        if (day === null) {
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead className="bg-secondary/40 text-xs uppercase text-muted-foreground border-b border-border">
+                        <tr>
+                          <th className="px-4 py-3 font-semibold">Date</th>
+                          <th className="px-4 py-3 font-semibold">Day</th>
+                          <th className="px-4 py-3 font-semibold">Shift</th>
+                          <th className="px-4 py-3 font-semibold">Check In</th>
+                          <th className="px-4 py-3 font-semibold">Check Out</th>
+                          <th className="px-4 py-3 font-semibold">Working Hours</th>
+                          <th className="px-4 py-3 font-semibold">OT</th>
+                          <th className="px-4 py-3 font-semibold">Status</th>
+                          <th className="px-4 py-3 font-semibold">Reason</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {records.map((rec) => {
+                          const d = new Date(rec.date);
+                          const dayName = weekdays[d.getUTCDay()];
+                          const isShortDay = isShortDayRecord(rec);
+                          const meta = isShortDay ? statusMeta.SHORT_DAY : (statusMeta[rec.status] || statusMeta.PRESENT);
+                          const workedMins = getNumericWorkedMinutes(rec);
+                          const otMins = getNumericOvertimeMinutes(rec);
                           return (
-                            <div
-                              key={`blank-${idx}`}
-                              className="min-h-[148px] rounded-2xl bg-secondary/20 border border-dashed border-border/40"
-                            />
+                            <tr key={rec.id || rec.date} className="hover:bg-secondary/20 transition-colors">
+                              <td className="px-4 py-3 font-medium whitespace-nowrap">
+                                {String(d.getUTCDate()).padStart(2, "0")}/{String(d.getUTCMonth() + 1).padStart(2, "0")}/{d.getUTCFullYear()}
+                              </td>
+                              <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">{dayName}</td>
+                              <td className="px-4 py-3 whitespace-nowrap">
+                                {rec.shift?.name ? (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary">
+                                    {rec.shift.name}
+                                  </span>
+                                ) : "—"}
+                              </td>
+                              <td className="px-4 py-3 font-mono text-xs text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                                {rec.checkIn ? fmtTime(rec.checkIn) : "—"}
+                              </td>
+                              <td className="px-4 py-3 font-mono text-xs text-rose-700 dark:text-rose-400 whitespace-nowrap">
+                                {rec.checkOut ? fmtTime(rec.checkOut) : "—"}
+                              </td>
+                              <td className="px-4 py-3 font-medium whitespace-nowrap">
+                                {workedMins > 0 ? fmtMinutesToHM(workedMins) : "—"}
+                              </td>
+                              <td className="px-4 py-3 whitespace-nowrap">
+                                {otMins > 0 ? (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                                    {fmtMinutesToHM(otMins)}
+                                  </span>
+                                ) : "—"}
+                              </td>
+                              <td className="px-4 py-3 whitespace-nowrap">
+                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${meta.badge || "bg-secondary text-foreground"}`}>
+                                  {meta.label}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3 whitespace-nowrap">
+                                {rec.status === "HOLIDAY" ? (
+                                  <span className="text-xs text-muted-foreground">{rec.note || "Holiday"}</span>
+                                ) : parseAttendanceNoteSegments(rec.note, rec).length > 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => openAttendanceReason(rec, data?.employee?.fullName, data?.employee?.id)}
+                                    className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 transition-colors"
+                                  >
+                                    View Reason
+                                  </button>
+                                ) : "—"}
+                              </td>
+                            </tr>
                           );
-                        }
-
-                        const cellDate = new Date(
-                          Date.UTC(year, month - 1, day),
-                        );
-                        const dateKey = formatDateKey(cellDate);
-                        let rec = recordByDay[day];
-                        if (
-                          rec &&
-                          rec.status === "ABSENT" &&
-                          dateKey >= todayKey
-                        ) {
-                          rec = null;
-                        }
-                        const holidayName = holidayByDay[day];
-                        const isSunday = cellDate.getUTCDay() === 0;
-                        const isToday = dateKey === todayKey;
-                        const isHolidayCell =
-                          Boolean(holidayName) || rec?.status === "HOLIDAY" || isSunday;
-                        const isShortDay = isShortDayRecord(rec);
-                        const meta = rec
-                          ? (isShortDay ? statusMeta.SHORT_DAY : statusMeta[rec.status])
-                          : holidayName
-                            ? statusMeta.HOLIDAY
-                            : isSunday
-                              ? statusMeta.HOLIDAY
-                              : null;
-                        const overtimeText = fmtOvertimeHours(rec, isHolidayCell);
-                        const checkInLocationCode = getCalendarLocationCode(
-                          rec?.note,
-                          "check-in",
-                        );
-                        const checkOutLocationCode = getCalendarLocationCode(
-                          rec?.note,
-                          "check-out",
-                        );
-                        const attendanceNote = rec
-                          ? formatAttendanceNote(rec.note)
-                          : "";
-
-                        return (
-                          <button
-                            key={day}
-                            type="button"
-                            onClick={() => setSelectedDate(dateKey)}
-                            className={`min-h-[148px] rounded-2xl flex flex-col justify-between p-3 text-left transition-all duration-200 border cursor-pointer hover:shadow-md hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-primary ${
-                              isToday
-                                ? "border-primary bg-primary/[0.04] shadow-sm ring-2 ring-primary/40"
-                                : isHolidayCell && !isWorkedRecord(rec)
-                                ? "border-blue-200/60 dark:border-blue-900/40 bg-blue-50/50 dark:bg-blue-950/20"
-                                : rec?.status === "ABSENT"
-                                ? "border-rose-200/60 dark:border-rose-900/40 bg-rose-50/40 dark:bg-rose-950/20"
-                                : rec?.status === "PRESENT" || isShortDay
-                                ? "border-border/90 bg-card hover:border-primary/40 shadow-2xs"
-                                : "border-border bg-card shadow-2xs hover:bg-secondary/40"
-                            }`}
-                          >
-                            {/* Top Row: Date Pill & Status Chip */}
-                            <div className="flex w-full items-center justify-between gap-1.5 mb-2 shrink-0">
-                              <span
-                                className={`flex items-center justify-center h-7 w-7 rounded-lg text-xs font-bold leading-none ${
-                                  isToday
-                                    ? "bg-primary text-white shadow-xs"
-                                    : isSunday
-                                    ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
-                                    : "bg-secondary text-foreground"
-                                }`}
-                              >
-                                {day}
-                              </span>
-
-                              {isToday ? (
-                                <span className="rounded-full bg-primary/15 border border-primary/30 px-2 py-0.5 text-[9px] font-extrabold uppercase text-primary leading-none">
-                                  Today
-                                </span>
-                              ) : meta ? (
-                                <span
-                                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold leading-none ${meta.cell || "bg-secondary text-muted-foreground"}`}
-                                  title={meta.description || meta.label}
-                                >
-                                  <span className={`h-1.5 w-1.5 rounded-full ${meta.dot || "bg-current"}`} />
-                                  <span className="truncate max-w-[70px]">{meta.label}</span>
-                                </span>
-                              ) : null}
-                            </div>
-
-                            {/* Middle / Body Area */}
-                            <div className="flex-1 w-full flex flex-col justify-center">
-                              {rec ? (
-                                rec.status === "ON_LEAVE" ? (
-                                  <div className="flex flex-col items-center justify-center py-2 px-1 rounded-xl border border-violet-200 dark:border-violet-800/40 bg-violet-500/10 text-center">
-                                    <span className="text-xs font-bold text-violet-700 dark:text-violet-300">
-                                      On Leave
-                                    </span>
-                                    {rec.note && (
-                                      <span className="mt-0.5 text-[10px] font-medium text-violet-600 dark:text-violet-400 line-clamp-1" title={rec.note}>
-                                        {rec.note}
-                                      </span>
-                                    )}
-                                  </div>
-                                ) : (
-                                  <div className="space-y-1.5">
-                                    {/* In & Out Grid */}
-                                    {(() => {
-                                      const overnight = getOvernightDates(rec);
-                                      return (
-                                        <div className="grid grid-cols-2 gap-1 text-[11px] font-semibold">
-                                          <div className="rounded-lg bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/50 dark:border-emerald-800/30 px-1.5 py-1 text-center">
-                                            <div className="flex items-center justify-between text-[9px] uppercase tracking-wider text-emerald-700 dark:text-emerald-400 font-bold">
-                                              <span>In</span>
-                                              {overnight.isOvernight && overnight.inDateStr && (
-                                                <span className="text-[8px] font-bold text-emerald-800 dark:text-emerald-300">
-                                                  {overnight.inDateStr}
-                                                </span>
-                                              )}
-                                            </div>
-                                            <div className="text-emerald-800 dark:text-emerald-200 font-bold truncate mt-0.5">
-                                              {fmtTime(rec.checkIn) || "—"}
-                                              {checkInLocationCode && (
-                                                <span className="ml-1 text-[8px] font-extrabold px-1 py-0.2 rounded bg-emerald-200/60 dark:bg-emerald-800/60 text-emerald-900 dark:text-emerald-100">
-                                                  {checkInLocationCode}
-                                                </span>
-                                              )}
-                                            </div>
-                                          </div>
-
-                                          <div className="rounded-lg bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200/50 dark:border-rose-800/30 px-1.5 py-1 text-center">
-                                            <div className="flex items-center justify-between text-[9px] uppercase tracking-wider text-rose-700 dark:text-rose-400 font-bold">
-                                              <span>Out</span>
-                                              {overnight.isOvernight && overnight.outDateStr && (
-                                                <span className="text-[8px] font-bold text-rose-800 dark:text-rose-400">
-                                                  {overnight.outDateStr}
-                                                </span>
-                                              )}
-                                            </div>
-                                            <div className="text-rose-800 dark:text-rose-200 font-bold truncate mt-0.5">
-                                              {fmtTime(rec.checkOut) || "—"}
-                                              {checkOutLocationCode && (
-                                                <span className="ml-1 text-[8px] font-extrabold px-1 py-0.2 rounded bg-rose-200/60 dark:bg-rose-800/60 text-rose-900 dark:text-rose-100">
-                                                  {checkOutLocationCode}
-                                                </span>
-                                              )}
-                                            </div>
-                                          </div>
-                                        </div>
-                                      );
-                                    })()}
-
-                                    {/* Hours & OT strip */}
-                                    <div className="flex items-center justify-between gap-1 px-2 py-1 rounded-lg bg-secondary/50 border border-border/60 text-[11px]">
-                                      <span className="text-[10px] text-muted-foreground font-semibold">Worked</span>
-                                      <span className="font-bold text-foreground">
-                                        {fmtWorkedHours(isHolidayCell ? 0 : Number(rec.workedHours || 0))}
-                                      </span>
-                                      {overtimeText && (
-                                        <span className="text-[10px] font-extrabold text-orange-600 dark:text-orange-400 bg-orange-100 dark:bg-orange-950/50 px-1.5 py-0.2 rounded-md">
-                                          +{overtimeText}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                )
-                              ) : holidayName ? (
-                                <div className="text-center py-2 px-1 rounded-xl bg-blue-500/10 border border-blue-200/60 dark:border-blue-800/40 space-y-0.5">
-                                  <div className="text-xs font-bold text-blue-700 dark:text-blue-300">Holiday</div>
-                                  <div className="text-[10px] font-medium text-blue-600 dark:text-blue-400 line-clamp-2" title={holidayName}>
-                                    {holidayName}
-                                  </div>
-                                </div>
-                              ) : isSunday ? (
-                                <div className="text-center py-2 px-1 rounded-xl bg-rose-500/10 border border-rose-200/50 dark:border-rose-900/30 space-y-0.5">
-                                  <div className="text-xs font-bold text-rose-600 dark:text-rose-400">Weekly Off</div>
-                                  <div className="text-[10px] font-medium text-rose-500/80">Sunday</div>
-                                </div>
-                              ) : (
-                                <div className="text-center py-3 text-muted-foreground/40 font-medium text-xs">
-                                  No record
-                                </div>
-                              )}
-                            </div>
-
-                            {/* Bottom Note / View Reason Button */}
-                            {rec && hasSubmittedReason(rec.note) && (
-                              <div className="mt-2 pt-1 border-t border-border/50 flex justify-center shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    openAttendanceReason(
-                                      rec,
-                                      data?.employee?.fullName,
-                                      data?.employee?.id,
-                                    );
-                                  }}
-                                  className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 transition-colors cursor-pointer"
-                                >
-                                  <span>View Reason</span>
-                                </button>
-                              </div>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
+                        })}
+                      </tbody>
+                    </table>
                   </div>
                 )}
               </div>

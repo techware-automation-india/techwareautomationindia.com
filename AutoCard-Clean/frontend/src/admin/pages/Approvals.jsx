@@ -1067,7 +1067,6 @@ const parseRequestDetails = (rawText) => {
   const knownKeys = [
     "Action Type",
     "Category",
-    "Company Name",
     "Product Type",
     "Product ID",
     "Project Name",
@@ -1090,7 +1089,7 @@ const parseRequestDetails = (rawText) => {
   const pairs = [];
   let remarks = "";
 
-  const pattern = /(?:^|\n|\s)(Action Type|Category|Company Name|Product Type|Product ID|Project Name|Project Code|Item Name|Quantity|Items\s*\(\d+\)|Items|Urgency Level|Item Condition|Date|Purpose \/ Work Details \/ Remarks|Purpose \/ Remarks|Remarks|Reason):\s*/gi;
+  const pattern = /(?:^|\n|\s)(Action Type|Category|Product Type|Product ID|Project Name|Project Code|Item Name|Quantity|Items\s*\(\d+\)|Items|Urgency Level|Item Condition|Date|Purpose \/ Work Details \/ Remarks|Purpose \/ Remarks|Remarks|Reason):\s*/gi;
 
   const matches = [...text.matchAll(pattern)];
   if (matches.length === 0) return null;
@@ -1276,7 +1275,7 @@ const parseInventorySubject = (titleStr = "") => {
   };
 };
 
-const FormattedInventoryTitle = ({ title, requestCategory = "", className = "" }) => {
+const FormattedInventoryTitle = ({ title, className = "" }) => {
   const parsed = parseInventorySubject(title);
   if (!parsed || !parsed.hasTags) {
     const cleanTitle = typeof title === "string" ? title.replace(/^\d+\s+Items?:\s*/i, "").trim() : title;
@@ -1301,9 +1300,16 @@ const FormattedInventoryTitle = ({ title, requestCategory = "", className = "" }
           {parsed.actionType}
         </span>
 
-        {requestCategory && (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-xs font-bold bg-secondary text-foreground border border-border">
-            {requestCategory}
+        {parsed.codeOrProject && (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-xs font-mono font-bold bg-secondary text-foreground border border-border">
+            <Tag className="h-3 w-3 text-amber-600" />
+            {parsed.codeOrProject}
+          </span>
+        )}
+
+        {parsed.categoryType && (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-xs font-medium bg-secondary/80 text-muted-foreground border border-border/50">
+            {parsed.categoryType}
           </span>
         )}
       </div>
@@ -1889,16 +1895,10 @@ const Approvals = () => {
           ...consolidatedRequests,
           ...normalizedLvs,
           ...filteredAttendance,
-        ].sort((first, second) => {
-          const isRestockedBackorder = (item) =>
-            item.status === "PENDING" &&
-            typeof item.reviewNote === "string" &&
-            item.reviewNote.includes("[RESTOCKED_AVAILABLE]");
-          const aRestocked = isRestockedBackorder(first) ? 1 : 0;
-          const bRestocked = isRestockedBackorder(second) ? 1 : 0;
-          if (aRestocked !== bRestocked) return bRestocked - aRestocked;
-          return new Date(second.createdAt || 0) - new Date(first.createdAt || 0);
-        }),
+        ].sort(
+          (first, second) =>
+            new Date(second.createdAt || 0) - new Date(first.createdAt || 0),
+        ),
       );
     } catch (err) {
       toast.error(err.message || "Failed to load approvals.");
@@ -2110,16 +2110,6 @@ const Approvals = () => {
   const getApprovalPermissions = (approval) => {
     if (isAdmin) {
       return { canApprove: true, canReject: true };
-    }
-
-    const isOwnRequest =
-      (authUser?.employeeProfile?.employeeCode && approval?.employeeCode && authUser.employeeProfile.employeeCode === approval.employeeCode) ||
-      (authUser?.employeeProfile?.id && approval?.employeeId && authUser.employeeProfile.id === approval.employeeId) ||
-      (authUser?.id && (approval?.employeeUserId === authUser.id || approval?.employeeId === authUser.id)) ||
-      (authUser?.email && approval?.employeeEmail && authUser.email === approval.employeeEmail) ||
-      (authUser?.fullName && approval?.employee && authUser.fullName === approval.employee);
-    if (isOwnRequest) {
-      return { canApprove: false, canReject: false, isOwnRequest: true };
     }
 
     let subKey = "approvals";
@@ -2489,24 +2479,14 @@ const Approvals = () => {
                   barClass = "bg-emerald-600";
                 }
 
-                const hasStockShortage =
-                  isEquipment &&
-                  !isReturnRequest(approval) &&
-                  approval.status === "PENDING" &&
-                  checkShortageItems(approval).length > 0;
-
                 return (
                   <div
                     key={actionId}
-                    className={`group relative overflow-hidden rounded-2xl border shadow-sm transition hover:shadow-md ${
-                      hasStockShortage
-                        ? "border-rose-500/60 bg-rose-50/40 dark:bg-rose-950/20 hover:border-rose-500"
-                        : "border-border bg-gradient-to-br from-background to-secondary/10 hover:border-primary/20"
-                    }`}
+                    className="group relative overflow-hidden rounded-2xl border border-border bg-gradient-to-br from-background to-secondary/10 shadow-sm transition hover:shadow-md hover:border-primary/20"
                   >
                     {/* Status Indicator Bar */}
                     <div
-                      className={`absolute left-0 top-0 h-full w-1.5 ${hasStockShortage ? "bg-rose-600" : barClass}`}
+                      className={`absolute left-0 top-0 h-full w-1.5 ${barClass}`}
                     />
 
                     <div className="p-5 pl-7">
@@ -2549,10 +2529,7 @@ const Approvals = () => {
                                 )}
                                 <span>
                                   {isEquipment
-                                    ? (() => {
-                                        const catMatch = String(approval.description || "").match(/(?:Request Category|Category):\s*([^\n|]+)/i);
-                                        return catMatch ? `Inventory / ${catMatch[1].trim()}` : "Inventory / Tool";
-                                      })()
+                                    ? "Inventory / Tool"
                                     : isLocationApproval && (approval.subject?.toLowerCase().includes("time edit") || approval.title?.toLowerCase().includes("time edit"))
                                       ? "Location (UL) + Time Edit"
                                       : isLocationApproval
@@ -2578,10 +2555,6 @@ const Approvals = () => {
                             {/* Title */}
                             <FormattedInventoryTitle
                               title={getApprovalDisplayTitle(approval)}
-                              requestCategory={(() => {
-                                const m = String(approval.description || "").match(/Category:\s*([^\n|]+)/i);
-                                return m ? m[1].trim() : "";
-                              })()}
                               className="mt-3"
                             />
 
@@ -2768,47 +2741,28 @@ const Approvals = () => {
                             <>
                               {/* Standard Approve/Hold/Reject Buttons for non-return requests */}
                               {(() => {
-                                const { canApprove, canReject, isOwnRequest } = getApprovalPermissions(approval);
-                                if (isOwnRequest) return null;
-                                const isOutOfStock =
-                                  approval.source === "REQUEST" &&
-                                  approval.type === "EQUIPMENT" &&
-                                  !isReturnRequest(approval) &&
-                                  (() => {
-                                    const eqItems = getInventoryItemsWithLocation(approval);
-                                    return eqItems.length > 0 && eqItems.every((it) => (it.stock ?? 0) <= 0);
-                                  })();
+                                const { canApprove, canReject } = getApprovalPermissions(approval);
                                 return (
                                   <div className="flex w-full gap-2 flex-wrap sm:flex-nowrap">
                                     <button
                                       type="button"
                                       onClick={() => review(approval, "approve")}
-                                      disabled={acting || !canApprove || isOutOfStock}
+                                      disabled={acting || !canApprove}
                                       className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white shadow-lg transition ${
-                                        isOutOfStock
-                                          ? "bg-rose-600/85 opacity-85 cursor-not-allowed shadow-rose-500/20"
-                                          : !canApprove
+                                        !canApprove
                                           ? "bg-emerald-600/50 opacity-60 cursor-not-allowed"
                                           : "bg-gradient-to-r from-emerald-600 to-emerald-700 shadow-emerald-500/20 hover:from-emerald-700 hover:to-emerald-800 hover:shadow-xl cursor-pointer"
                                       }`}
-                                      title={
-                                        isOutOfStock
-                                          ? "Item is out of stock in store"
-                                          : !canApprove
-                                          ? "View-only access: you cannot approve this request."
-                                          : "Approve request"
-                                      }
+                                      title={!canApprove ? "View-only access: you cannot approve this request." : "Approve request"}
                                     >
                                       <span key={acting ? "approve-loading" : "approve-icon"} className="inline-flex items-center justify-center">
                                         {acting ? (
                                           <Loader2 className="h-4 w-4 animate-spin" />
-                                        ) : isOutOfStock ? (
-                                          <AlertTriangle className="h-4 w-4" />
                                         ) : (
                                           <Check className="h-4 w-4" />
                                         )}
                                       </span>
-                                      <span>{isOutOfStock ? "Item Out of Stock" : "Approve"}</span>
+                                      <span>Approve</span>
                                     </button>
 
                                     {approval.source === "REQUEST" && approval.type === "EQUIPMENT" && (
@@ -3320,9 +3274,11 @@ const Approvals = () => {
                                   >
                                     <MapPin className="h-3.5 w-3.5" /> View on Google Maps
                                   </button>
-                                  <p className="mt-1.5 text-[11px] font-mono text-muted-foreground">
-                                    GPS: {Number(reasonModal.checkInLatitude).toFixed(6)}, {Number(reasonModal.checkInLongitude).toFixed(6)}
-                                  </p>
+                                  {(Number(reasonModal.checkInLatitude) !== 0 || Number(reasonModal.checkInLongitude) !== 0) && (
+                                    <p className="mt-1.5 text-[11px] font-mono text-muted-foreground">
+                                      GPS: {Number(reasonModal.checkInLatitude).toFixed(6)}, {Number(reasonModal.checkInLongitude).toFixed(6)}
+                                    </p>
+                                  )}
                                 </div>
                               )}
                             </div>
@@ -3388,9 +3344,11 @@ const Approvals = () => {
                                   >
                                     <MapPin className="h-3.5 w-3.5" /> View on Google Maps
                                   </button>
-                                  <p className="mt-1.5 text-[11px] font-mono text-muted-foreground">
-                                    GPS: {Number(reasonModal.checkOutLatitude).toFixed(6)}, {Number(reasonModal.checkOutLongitude).toFixed(6)}
-                                  </p>
+                                  {(Number(reasonModal.checkOutLatitude) !== 0 || Number(reasonModal.checkOutLongitude) !== 0) && (
+                                    <p className="mt-1.5 text-[11px] font-mono text-muted-foreground">
+                                      GPS: {Number(reasonModal.checkOutLatitude).toFixed(6)}, {Number(reasonModal.checkOutLongitude).toFixed(6)}
+                                    </p>
+                                  )}
                                 </div>
                               )}
                             </div>
@@ -3432,28 +3390,8 @@ const Approvals = () => {
                         {/* 2. Items List Table */}
                         <div className="space-y-3">
                           <div className="flex items-center justify-between">
-                            <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 flex-wrap">
+                            <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                               <Layers className="h-4 w-4 text-primary" /> Requested Items & Storage Location
-                              {(() => {
-                                const desc = String(reasonModal?.description || "");
-                                const catMatch = desc.match(/(?:Request Category|Category):\s*([^\n|]+)/i);
-                                const compMatch = desc.match(/Company Name:\s*([^\n|]+)/i);
-                                const compName = reasonModal?.companyName || (compMatch ? compMatch[1].trim() : "");
-                                return (
-                                  <>
-                                    {catMatch && (
-                                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-primary/10 text-primary border border-primary/20">
-                                        {catMatch[1].trim()}
-                                      </span>
-                                    )}
-                                    {compName && (
-                                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
-                                        Company: {compName}
-                                      </span>
-                                    )}
-                                  </>
-                                );
-                              })()}
                             </p>
                             <span className="text-[11px] font-semibold text-muted-foreground">
                               Scroll horizontally to view all details →
@@ -3523,7 +3461,7 @@ const Approvals = () => {
                                             <div className="space-y-1.5">
                                               <div className="flex items-center gap-2 flex-wrap">
                                                 {item.code && (
-                                                  <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-secondary border border-border text-foreground truncate max-w-[260px]" title={`[${item.code}]`}>
+                                                  <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-secondary border border-border text-foreground shrink-0">
                                                     [{item.code}]
                                                   </span>
                                                 )}
@@ -3616,17 +3554,6 @@ const Approvals = () => {
                                   </span>
                                 </div>
                               ))}
-                              {reasonModal?.companyName &&
-                                !metaPairs.some((p) => p.label.toLowerCase().includes("company")) && (
-                                  <div className="rounded-xl border border-border bg-secondary/20 p-3 space-y-1">
-                                    <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground block">
-                                      Company Name
-                                    </span>
-                                    <span className="text-xs sm:text-sm font-bold text-foreground block break-words">
-                                      {reasonModal.companyName}
-                                    </span>
-                                  </div>
-                                )}
                             </div>
                           </div>
                         )}
@@ -4012,11 +3939,9 @@ const Approvals = () => {
             </div>
 
             <div className="p-6 space-y-4 max-h-[65vh] overflow-y-auto">
-              {partialApprovalModal.approval?.status !== "COMPLETED" && (
-                <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 leading-relaxed font-medium">
-                  💡 <strong>Auto-Split Shortage:</strong> You can approve the <strong>available stock now</strong> for employee pickup. The remaining shortage will be placed on <strong>Hold (Awaiting Restock)</strong>. When restocked in Inventory, the employee will receive an instant dashboard notification!
-                </div>
-              )}
+              <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 leading-relaxed font-medium">
+                💡 <strong>Auto-Split Shortage:</strong> You can approve the <strong>available stock now</strong> for employee pickup. The remaining shortage will be placed on <strong>Hold (Awaiting Restock)</strong>. When restocked in Inventory, the employee will receive an instant dashboard notification!
+              </div>
 
               <div className="rounded-2xl border border-border overflow-hidden divide-y divide-border">
                 {partialApprovalModal.items.map((it, idx) => {

@@ -656,9 +656,23 @@ const AttendanceCorrection = ({ correctionType }) => {
           isOvernight: true,
         };
 
-        const res = await apiPost("/attendance/manual-correction", payload);
-        toast.success(res.message || "Overnight duty attendance recorded directly (no approval required).");
-        await loadAttendanceForDate(date);
+        const correctionPayload = {
+          date,
+          punchType: "both",
+          checkInTime: overnightModal.checkInTime,
+          checkOutDate: overnightModal.checkOutDate,
+          checkOutTime: overnightModal.checkOutTime,
+          checkInLocation: checkInLocation.trim() || null,
+          checkOutLocation: checkOutLocation.trim() || null,
+          isOvernight: true,
+          reason: reason.trim() || "Overnight duty shift",
+        };
+        const res = await apiPost("/requests", {
+          type: "CORRECTION",
+          subject: `Overnight Duty Correction (${date})`,
+          description: `Forgot Punch request for both on ${date}.\n\n${reason.trim() || "Overnight duty shift"}\n\n[ATTENDANCE_CORRECTION]${JSON.stringify(correctionPayload)}`,
+        });
+        toast.success(res.message || "Overnight duty request submitted for admin approval.");
         setReason("");
         setCheckInLocation("");
         setCheckOutLocation("");

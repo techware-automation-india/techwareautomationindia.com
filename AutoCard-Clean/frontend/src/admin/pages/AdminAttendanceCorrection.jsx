@@ -405,6 +405,7 @@ const AdminAttendanceCorrection = () => {
     const selectedDate = event.target.value;
 
     setDate(selectedDate);
+    setCheckOutDate(selectedDate);
     if (checkOutDate < selectedDate) {
       setCheckOutDate(selectedDate);
     }
@@ -1039,9 +1040,29 @@ const AdminAttendanceCorrection = () => {
                   <span className="text-[11px] text-muted-foreground block">Check-In ({overnightModal.checkInDate})</span>
                   <span className="font-bold text-sm text-foreground">{formatTime12h(overnightModal.checkInTime)}</span>
                 </div>
-                <div className="p-2 rounded-lg bg-background/80 border border-border/60">
-                  <span className="text-[11px] text-muted-foreground block">Check-Out (Next Day {overnightModal.checkOutDate})</span>
-                  <span className="font-bold text-sm text-indigo-600 dark:text-indigo-400">{formatTime12h(overnightModal.checkOutTime)}</span>
+                <div className="p-2 rounded-lg bg-background/80 border border-border/60 space-y-1.5">
+                  <span className="text-[11px] text-muted-foreground block">Check-Out Date &amp; Time</span>
+                  <input
+                    type="date"
+                    value={overnightModal.checkOutDate}
+                    min={overnightModal.checkInDate || undefined}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setOvernightModal((prev) => ({ ...prev, checkOutDate: val }));
+                      setCheckOutDate(val);
+                    }}
+                    className="w-full px-2 py-1 rounded border border-border bg-background text-xs font-medium text-foreground"
+                  />
+                  <input
+                    type="time"
+                    value={overnightModal.checkOutTime}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setOvernightModal((prev) => ({ ...prev, checkOutTime: val }));
+                      setCheckOutTime(val);
+                    }}
+                    className="w-full px-2 py-1 rounded border border-border bg-background text-xs font-bold text-indigo-600 dark:text-indigo-400"
+                  />
                 </div>
               </div>
               <p className="text-indigo-900 dark:text-indigo-200 leading-relaxed">

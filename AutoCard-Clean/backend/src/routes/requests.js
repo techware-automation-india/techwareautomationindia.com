@@ -2,7 +2,6 @@ import { Router } from "express";
 import { z } from "zod";
 
 import prisma from "../prismaClient.js";
-import { handleShortageEmailOnRequest } from "../utils/shortageEmailScheduler.js";
 import { requireAuth } from "../middleware/auth.js";
 import { checkRolePermission } from "../middleware/checkRolePermission.js";
 
@@ -1915,8 +1914,8 @@ router.post(["/my", "/"], async (req, res) => {
         (correction.checkOutDate && correction.date && correction.checkOutDate > correction.date))
     );
 
-    // Auto-approve if request is submitted by ADMIN or if it is an OVERNIGHT duty request
-    const shouldAutoApprove = isAdminUser || isOvernightCorrection;
+    // Auto-approve only if request is submitted by ADMIN (employee requests require admin approval)
+    const shouldAutoApprove = isAdminUser;
 
     let createdRequest = await prisma.employeeRequest.create({
       data: {
@@ -1924,7 +1923,6 @@ router.post(["/my", "/"], async (req, res) => {
         type: parsed.data.type,
         subject: parsed.data.subject,
         description: finalDescription,
-        companyName: req.body?.companyName ? String(req.body.companyName).trim() : null,
         status: shouldAutoApprove ? "APPROVED" : "PENDING",
         ...(shouldAutoApprove && {
           reviewNote: isAdminUser
@@ -1936,50 +1934,6 @@ router.post(["/my", "/"], async (req, res) => {
       },
     });
 
-    // Check for item shortages and send immediate email (Urgent/Emergency) or queue for 5 PM digest (Normal)
-    try {
-      const reqItems = Array.isArray(req.body?.items) && req.body.items.length > 0
-        ? req.body.items
-        : extractRequestedItems(finalDescription);
-      if (reqItems.length > 0) {
-        const urgencyMatch = String(finalDescription || "").match(/Urgency Level:\s*([^\n\r]+)/i);
-        const urgency = req.body?.urgencyLevel || (urgencyMatch ? urgencyMatch[1].trim() : "Normal");
-        const shortItems = [];
-        for (const it of reqItems) {
-          const requestedQty = Number(it.quantity ?? it.qty ?? 0);
-          if (requestedQty <= 0) continue;
-          const itemId = it.inventoryItemId || it.productId || it.id || null;
-          let inv = itemId
-            ? await prisma.inventoryItem.findUnique({ where: { id: itemId }, select: { id: true, name: true, quantity: true, unit: true } })
-            : null;
-          if (!inv && it.code) {
-            inv = await prisma.inventoryItem.findFirst({ where: { itemCode: it.code }, select: { id: true, name: true, quantity: true, unit: true } });
-          }
-          if (inv && requestedQty > inv.quantity) {
-            shortItems.push({
-              inventoryItemId: inv.id,
-              name: inv.name || it.name || "Item",
-              requestedQty,
-              availableQty: inv.quantity,
-              shortageQty: requestedQty - inv.quantity,
-              unit: inv.unit || it.unit || "Nos",
-            });
-          }
-        }
-        if (shortItems.length > 0) {
-          await handleShortageEmailOnRequest({
-            requestId: createdRequest.id,
-            requestedBy: req.user?.fullName || employee.employeeCode || "Employee",
-            requestedByEmail: req.user?.email || null,
-            urgency,
-            shortItems,
-          });
-        }
-      }
-    } catch (shortErr) {
-      console.warn("⚠️ Shortage email hook error:", shortErr);
-    }
-
     // If Admin OR Overnight Duty submits a CORRECTION (Forgot Punch / Time Edit), automatically update attendance immediately
     if (shouldAutoApprove && correction && parsed.data.type === "CORRECTION") {
       try {
@@ -1987,7 +1941,7 @@ router.post(["/my", "/"], async (req, res) => {
         const attendanceRange = dateKey ? getAttendanceDayRange(dateKey) : null;
         if (attendanceRange) {
           const requestedCheckIn = correction.checkInTime ? timeToDate(dateKey, correction.checkInTime) : null;
-          let checkOutDateKey = correction.checkOutDate || dateKey;
+          let checkOutDateKey = (correction.checkOutDate ? getDateKey(correction.checkOutDate) : null) || dateKey;
           if (!correction.checkOutDate && isOvernightCorrection) {
             const nextDate = new Date(`${dateKey}T12:00:00+05:30`);
             nextDate.setDate(nextDate.getDate() + 1);
@@ -2240,8 +2194,6 @@ router.get(
               notification?.subject,
 
             description: request.description,
-
-            companyName: request.companyName || null,
 
             notification,
 
@@ -3229,8 +3181,7 @@ async function handleInventoryStockUpdate(request, note, isProductFoundAction = 
 
         // Fetch employee details to assign in InventoryIssue
         let employeeName = "Employee";
-        const isSalesReq = Boolean(request.companyName) || (typeof request.description === "string" && request.description.toLowerCase().includes("sales product"));
-        let projectName = isSalesReq ? "" : "AutoCard Assembly Line 1";
+        let projectName = "AutoCard Assembly Line 1";
         try {
           if (request.employeeId) {
             const empProf = await prisma.employeeProfile.findUnique({
@@ -3490,26 +3441,17 @@ function buildSplitRemainderDescription(originalDesc, remainingItems) {
   const lines = originalDesc.split("\n");
   const baseLines = [];
 
-  let origRemarksLine = "";
   for (const line of lines) {
     const l = line.trim();
     if (
       l.startsWith("Action Type:") ||
       l.startsWith("Category:") ||
-      l.startsWith("Company Name:") ||
-      l.startsWith("Product Type:") ||
       l.startsWith("Project Name:") ||
       l.startsWith("Project Code:") ||
       l.startsWith("Urgency Level:") ||
       l.startsWith("Date:")
     ) {
       baseLines.push(line);
-    } else if (
-      l.startsWith("Purpose / Work Details / Remarks:") ||
-      l.startsWith("Purpose / Remarks:") ||
-      l.startsWith("Remarks:")
-    ) {
-      origRemarksLine = line;
     }
   }
 
@@ -3531,8 +3473,7 @@ function buildSplitRemainderDescription(originalDesc, remainingItems) {
   }
 
   baseLines.push(
-    origRemarksLine ||
-      `Purpose / Work Details / Remarks: [AUTO-SPLIT REMAINDER] Awaiting inventory stock restock from Request.`
+    `Purpose / Work Details / Remarks: [AUTO-SPLIT REMAINDER] Awaiting inventory stock restock from Request.`
   );
 
   return baseLines.join("\n");
@@ -3709,26 +3650,6 @@ async function validateInventoryStockAvailability(request, approvedMap = null) {
             reviewNote: `[ON_HOLD] Shortage remainder (${remainingShortages.map(s => `${s.remainingQty} ${s.unit}`).join(", ")}) awaiting warehouse restock.`,
           },
         });
-
-        try {
-          const urgencyMatch = String(request.description || "").match(/Urgency Level:\s*([^\n\r]+)/i);
-          const urgency = urgencyMatch ? urgencyMatch[1].trim() : "Normal";
-          await handleShortageEmailOnRequest({
-            requestId: createdShortageRequest.id,
-            requestedBy: request.employee?.user?.fullName || request.employee?.employeeCode || "Employee",
-            requestedByEmail: request.employee?.user?.email || null,
-            urgency,
-            shortItems: remainingShortages.map((s) => ({
-              name: s.name,
-              requestedQty: s.requestedQty,
-              availableQty: s.approvedQty,
-              shortageQty: s.remainingQty,
-              unit: s.unit || "Nos",
-            })),
-          });
-        } catch (shortErr) {
-          console.warn("⚠️ Partial approval shortage email error:", shortErr);
-        }
       }
 
       const finalReviewNote = await handleInventoryStockUpdate(request, note, false, approvedItemsList);
@@ -3812,7 +3733,7 @@ async function validateInventoryStockAvailability(request, approvedMap = null) {
           )
         : null;
 
-    let checkOutDateKey = correction.checkOutDate || dateKey;
+    let checkOutDateKey = (correction.checkOutDate ? getDateKey(correction.checkOutDate) : null) || dateKey;
     if (!correction.checkOutDate && correction.isOvernight) {
       const nextDate = new Date(`${dateKey}T12:00:00+05:30`);
       nextDate.setDate(nextDate.getDate() + 1);
@@ -4344,11 +4265,7 @@ const handleFoundRequest = async (req, res) => {
       });
     }
 
-    const isOnHoldOrBackorder =
-      (typeof request.reviewNote === "string" && request.reviewNote.includes("[ON_HOLD]")) ||
-      (typeof request.subject === "string" && request.subject.includes("[SHORTAGE BACKORDER]"));
-
-    if (!isReturnRequest && request.status !== "APPROVED" && !(request.status === "PENDING" && isOnHoldOrBackorder)) {
+    if (!isReturnRequest && request.status !== "APPROVED") {
       return res.status(400).json({
         message: "Only approved requests can be marked as found/received.",
       });
@@ -4362,7 +4279,6 @@ const handleFoundRequest = async (req, res) => {
 
     const isReturnPendingQuality = isReturnRequest && !request.reviewNote?.includes("[QUALITY_INSPECTED]");
 
-    const nowIso = new Date().toISOString();
     const foundNoteText = isReturnRequest
       ? `[PRODUCT_FOUND] [STORE_RECEIVED] [FOUND_AT:${nowIso}] Admin / Store keeper confirmed item physically received and found in store.`
       : `[PRODUCT_FOUND] [FOUND_AT:${nowIso}] Product found and collected by employee.`;
@@ -4372,8 +4288,7 @@ const handleFoundRequest = async (req, res) => {
 
     // Fetch employee details to assign in InventoryIssue
     let employeeName = "Employee";
-    const isSalesReq = Boolean(request.companyName) || descLower.includes("sales product");
-    let projectName = isSalesReq ? "" : "AutoCard Assembly Line 1";
+    let projectName = "AutoCard Assembly Line 1";
     try {
       if (request.employeeId) {
         const empProf = await prisma.employeeProfile.findUnique({
@@ -4520,59 +4435,15 @@ const handleFoundRequest = async (req, res) => {
             }
 
             const currentQty = Number(item.quantity) || 0;
-            if (currentQty <= 0) {
+            if (currentQty < tQty) {
               throw new Error(`Insufficient stock in store for '${item.name}' (${item.code || "N/A"}). Available: ${currentQty} ${item.unit || "Nos"}, Required: ${tQty} ${item.unit || "Nos"}.`);
             }
-
-            const issueQty = Math.min(currentQty, tQty);
-            const shortageQty = tQty - issueQty;
 
             // Decrement stock atomically
             await tx.inventoryItem.update({
               where: { id: item.id },
-              data: { quantity: { decrement: issueQty } },
+              data: { quantity: { decrement: tQty } },
             });
-
-            if (shortageQty > 0) {
-              const origDesc = typeof request.description === "string" ? request.description : "";
-              const extractField = (label) => {
-                const m = origDesc.match(new RegExp(`${label}:\\s*([^\\n]+)`, "i"));
-                return m ? m[1].trim() : "";
-              };
-              const origCategory = extractField("Category");
-              const origProductType = extractField("Product Type");
-              const origUrgency = extractField("Urgency Level");
-              const origDate = extractField("Date");
-              const origRemarks = extractField("Purpose / Work Details / Remarks") || extractField("Remarks") || extractField("Reason");
-
-              const remainderDesc = [
-                `Action Type: TAKING`,
-                origCategory ? `Category: ${origCategory}` : null,
-                request.companyName ? `Company Name: ${request.companyName}` : null,
-                projectName ? `Project Name: ${projectName}` : null,
-                origProductType ? `Product Type: ${origProductType}` : null,
-                `Product ID: ${item.code || tCode || ""}`,
-                `Item Name: ${item.name || tName || ""}`,
-                `Quantity: ${shortageQty}`,
-                `Unit: ${item.unit || "Nos"}`,
-                origUrgency ? `Urgency Level: ${origUrgency}` : null,
-                origDate ? `Date: ${origDate}` : null,
-                origRemarks ? `Purpose / Work Details / Remarks: ${origRemarks}` : null,
-              ]
-                .filter(Boolean)
-                .join("\n");
-              await tx.employeeRequest.create({
-                data: {
-                  employeeId: request.employeeId,
-                  type: request.type,
-                  companyName: request.companyName || null,
-                  subject: `[SHORTAGE BACKORDER] ${item.name || tName} (${shortageQty} ${item.unit || "Nos"})`,
-                  description: remainderDesc,
-                  status: "PENDING",
-                  reviewNote: `[ON_HOLD] Shortage remainder (${shortageQty} ${item.unit || "Nos"}) awaiting warehouse restock.`,
-                },
-              });
-            }
 
             // Record outward issue log
             await tx.inventoryIssue.create({
@@ -4582,7 +4453,7 @@ const handleFoundRequest = async (req, res) => {
                 assignedToPerson: employeeName,
                 projectName: projectName,
                 companyName: "TECHWARE AUTOMATION (INDIA)",
-                quantity: issueQty,
+                quantity: tQty,
                 issueDate: new Date(),
                 status: "ISSUED",
                 notes: `Issued via Request #${currentReq.id.slice(-6)} [PRODUCT_FOUND]`,
@@ -5191,58 +5062,4 @@ async function expireStaleApprovedRequests() {
 }
 
 export { addOrEnsureProductInProject, notifyShortagesOnRestock, expireStaleApprovedRequests };
-// PATCH /requests/:id — Update a pending request (owner or admin)
-router.patch("/:id", requireAuth, async (req, res) => {
-  try {
-    const existing = await prisma.employeeRequest.findUnique({
-      where: { id: req.params.id },
-      include: { employee: { select: { userId: true } } },
-    });
-    if (!existing) {
-      return res.status(404).json({ message: "Request not found." });
-    }
-    const currentUserId = req.user.id || req.user.userId || req.user.sub;
-    const ownerUserId = existing.employee?.userId;
-    if (ownerUserId !== currentUserId && req.user.role !== "ADMIN") {
-      return res.status(403).json({ message: "Not authorized to update this request." });
-    }
-    if (existing.status !== "PENDING" && existing.status !== "ON_HOLD" && req.user.role !== "ADMIN") {
-      return res.status(400).json({ message: "Only pending requests can be updated." });
-    }
-
-    const { title, reason, projectName, companyName, items } = req.body || {};
-    const updateData = {};
-    if (typeof title === "string" && title.trim()) updateData.subject = title.trim();
-    if (typeof companyName === "string") updateData.companyName = companyName.trim();
-
-    // Update description with latest items/company/reason
-    const parts = [];
-    if (companyName || projectName) {
-      parts.push(`Company Name: ${(companyName || projectName).trim()}`);
-    }
-    if (Array.isArray(items) && items.length > 0) {
-      const itemLines = items.map(
-        (it) =>
-          `Product ID: ${it.productCode || it.code || ""}\nItem Name: ${it.itemName || it.name || ""}\nQuantity: ${it.quantity || 1}\nUnit: ${it.unit || "Nos"}`
-      );
-      parts.push(...itemLines);
-    }
-    if (typeof reason === "string" && reason.trim()) {
-      parts.push(`Purpose / Work Details / Remarks: ${reason.trim()}`);
-    }
-    if (parts.length > 0) {
-      updateData.description = parts.join("\n");
-    }
-
-    const updated = await prisma.employeeRequest.update({
-      where: { id: req.params.id },
-      data: updateData,
-    });
-    return res.json({ request: updated });
-  } catch (err) {
-    console.error("Failed to update request:", err);
-    return res.status(500).json({ message: "Failed to update request." });
-  }
-});
-
 export default router;

@@ -8,6 +8,7 @@ import {
   RefreshCw,
   X,
   Calendar,
+  CalendarDays,
   UserRound,
   Clock3,
   FileText,
@@ -730,6 +731,10 @@ const normalizeLeave = (items) =>
     id: item.id,
     source: "LEAVE",
     title: `${item.leaveType?.name || "Leave"} request`,
+    leaveTypeName: item.leaveType?.name || "Leave",
+    startDate: item.startDate,
+    endDate: item.endDate,
+    totalDays: item.totalDays,
     description:
       item.reason ||
       `${formatDate(item.startDate)} - ${formatDate(item.endDate)} (${item.totalDays} day(s))`,
@@ -2972,6 +2977,55 @@ const Approvals = () => {
                   </div>
                 </div>
               </section>
+
+              {reasonModal.source === "LEAVE" && (
+                <section>
+                  <div className="mb-2 flex items-center gap-2">
+                    <CalendarDays className="h-4 w-4 text-primary" />
+                    <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      Leave Details
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 rounded-2xl border border-border bg-card p-4 shadow-sm">
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                        Leave Type
+                      </p>
+                      <p className="mt-1 text-sm font-semibold text-foreground">
+                        {reasonModal.leaveTypeName || "Leave"}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                        Leave Date
+                      </p>
+                      <p className="mt-1 text-sm font-semibold text-foreground">
+                        {(() => {
+                          const fmt = (d) =>
+                            d
+                              ? new Date(d).toLocaleDateString("en-GB", {
+                                  day: "2-digit",
+                                  month: "short",
+                                  year: "numeric",
+                                })
+                              : "";
+                          const s = fmt(reasonModal.startDate);
+                          const e = fmt(reasonModal.endDate);
+                          return s ? (e && s !== e ? `${s} - ${e}` : s) : "—";
+                        })()}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                        Leave Days
+                      </p>
+                      <p className="mt-1 text-sm font-semibold text-foreground">
+                        {reasonModal.totalDays != null ? `${reasonModal.totalDays} day(s)` : "—"}
+                      </p>
+                    </div>
+                  </div>
+                </section>
+              )}
 
               {/* ================= REASON ================= */}
               <section>

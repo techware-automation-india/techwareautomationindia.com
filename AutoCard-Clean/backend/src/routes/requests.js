@@ -2270,24 +2270,24 @@ router.get(
               request.createdAt,
 
             employee: {
-              id: request.employee.id,
+              id: request.employee?.id || null,
 
               employeeCode:
                 request.employee
-                  .employeeCode,
+                  ?.employeeCode || "",
 
               fullName:
-                request.employee.user
+                request.employee?.user
                   ?.fullName ||
                 "Unknown Employee",
 
               email:
-                request.employee.user
+                request.employee?.user
                   ?.email || "",
 
               onboardingStatus:
                 request.employee
-                  .onboardingStatus,
+                  ?.onboardingStatus || null,
             },
           };
         }),

@@ -188,6 +188,21 @@ const contactLimiter = rateLimit({
 app.use("/api/contact", contactLimiter);
 
 app.use(express.json({ limit: "50mb" }));
+
+// Global API request & error logger for backend terminal
+app.use((req, res, next) => {
+  if (req.originalUrl.startsWith("/api")) {
+    console.log(`➡️ [${req.method}] ${req.originalUrl}`, req.body && Object.keys(req.body).length > 0 ? { data: req.body } : "");
+    res.on("finish", () => {
+      if (res.statusCode >= 400) {
+        console.error(`❌ [${req.method}] ${req.originalUrl} -> ${res.statusCode}`);
+      } else {
+        console.log(`✅ [${req.method}] ${req.originalUrl} -> ${res.statusCode}`);
+      }
+    });
+  }
+  next();
+});
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 
 // ==================== ROUTES ====================

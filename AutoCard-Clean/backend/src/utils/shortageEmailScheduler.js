@@ -57,9 +57,18 @@ export async function handleShortageEmailOnRequest({ requestId, requestedBy, req
 
   const normalizedUrgency = String(urgency || "Normal").trim().toUpperCase();
   const isImmediate = normalizedUrgency.includes("EMERGENCY") || normalizedUrgency.includes("EMG");
+  const baseEmails = getRecipientEmails();
+  console.log("📧 [shortageEmailScheduler] handleShortageEmailOnRequest data:", {
+    requestId,
+    requestedBy,
+    urgency,
+    normalizedUrgency,
+    isImmediate,
+    baseEmails,
+    shortItemsCount: shortItems.length,
+  });
 
   if (isImmediate) {
-    const baseEmails = getRecipientEmails();
     const toEmails = requestedByEmail
       ? [...new Set([...baseEmails, String(requestedByEmail).trim().toLowerCase()])]
       : baseEmails;

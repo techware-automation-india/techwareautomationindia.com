@@ -4,6 +4,7 @@ import { z } from "zod";
 import prisma from "../prismaClient.js";
 import { requireAuth } from "../middleware/auth.js";
 import { checkRolePermission } from "../middleware/checkRolePermission.js";
+import { handleShortageEmailOnRequest } from "../utils/shortageEmailScheduler.js";
 
 const router = Router();
 
@@ -1934,6 +1935,58 @@ router.post(["/my", "/"], async (req, res) => {
       },
     });
 
+    // Trigger shortage/out-of-stock email alert (immediate for Emergency, 6 PM digest for Normal/Urgent)
+    if (parsed.data.type === "EQUIPMENT" && finalDescription) {
+      try {
+        const actionMatch = finalDescription.match(/Action Type:\s*([^\n\r|]+)/i);
+        const action = actionMatch ? actionMatch[1].trim().toUpperCase() : "TAKING";
+        const urgencyMatch = finalDescription.match(/Urgency Level:\s*([^\n\r|]+)/i);
+        const urgency = urgencyMatch ? urgencyMatch[1].trim() : "Normal";
+        const requestedItems = extractRequestedItems(finalDescription);
+        console.log(`📦 [Requests] POST EQUIPMENT id=${createdRequest.id} action=${action} urgency=${urgency} items=${requestedItems.length}`);
+        if (action.includes("TAKING") || action.includes("TAKE")) {
+          const shortItems = [];
+
+          for (const itm of requestedItems) {
+            const invItem = await findInventoryItemForTarget(itm.code, itm.name, itm.id);
+            if (!invItem) {
+              console.log(`⚠️ [Requests] Inventory item not found for code=${itm.code} name=${itm.name}`);
+              continue;
+            }
+            const currentPhysicalStock = Number(invItem.quantity) || 0;
+            const reservedStock = await computeReservedStockForItem(invItem, createdRequest.id);
+            const availableQty = Math.max(0, currentPhysicalStock - reservedStock);
+            console.log(`📊 [Requests] Item "${invItem.name || itm.code}": requested=${itm.quantity}, physical=${currentPhysicalStock}, reserved=${reservedStock}, available=${availableQty}`);
+            if (availableQty < itm.quantity) {
+              shortItems.push({
+                inventoryItemId: invItem.id,
+                name: invItem.name || itm.name || itm.code,
+                requestedQty: itm.quantity,
+                availableQty,
+                shortageQty: itm.quantity - availableQty,
+                unit: invItem.unit || itm.unit || "Nos",
+              });
+            }
+          }
+
+          if (shortItems.length > 0) {
+            console.log(`📧 [Requests] Triggering handleShortageEmailOnRequest for ${shortItems.length} short item(s), urgency=${urgency}`);
+            await handleShortageEmailOnRequest({
+              requestId: createdRequest.id,
+              requestedBy: req.user?.fullName || req.user?.email || "Employee",
+              requestedByEmail: req.user?.email || null,
+              urgency,
+              shortItems,
+            });
+          } else {
+            console.log(`✅ [Requests] No short items for request id=${createdRequest.id}`);
+          }
+        }
+      } catch (shortageErr) {
+        console.warn("⚠️ Shortage email trigger error:", shortageErr);
+      }
+    }
+
     // If Admin OR Overnight Duty submits a CORRECTION (Forgot Punch / Time Edit), automatically update attendance immediately
     if (shouldAutoApprove && correction && parsed.data.type === "CORRECTION") {
       try {
@@ -3581,11 +3634,17 @@ async function validateInventoryStockAvailability(request, approvedMap = null) {
     const reservedStock = await computeReservedStockForItem(item, request.id);
     const availableUnreservedStock = Math.max(0, currentPhysicalStock - reservedStock);
 
-    // Stock shortage check disabled to allow backorder/over-approval
-    if (availableUnreservedStock <= 0 || availableUnreservedStock < effectiveQty) {
-      console.warn(
-        `[Stock Warning] Product '${item.code || item.name}' low stock: physical=${currentPhysicalStock}, reserved=${reservedStock}, approving=${effectiveQty}`
-      );
+    if (availableUnreservedStock <= 0) {
+      return {
+        ok: false,
+        message: `Cannot approve request: '${item.name || item.code}' is out of stock (0 available).`,
+      };
+    }
+    if (availableUnreservedStock < effectiveQty) {
+      return {
+        ok: false,
+        message: `Cannot approve request: '${item.name || item.code}' only has ${availableUnreservedStock} available (requested/approving ${effectiveQty}).`,
+      };
     }
   }
 
@@ -4279,6 +4338,7 @@ const handleFoundRequest = async (req, res) => {
 
     const isReturnPendingQuality = isReturnRequest && !request.reviewNote?.includes("[QUALITY_INSPECTED]");
 
+    const nowIso = new Date().toISOString();
     const foundNoteText = isReturnRequest
       ? `[PRODUCT_FOUND] [STORE_RECEIVED] [FOUND_AT:${nowIso}] Admin / Store keeper confirmed item physically received and found in store.`
       : `[PRODUCT_FOUND] [FOUND_AT:${nowIso}] Product found and collected by employee.`;
@@ -5062,4 +5122,93 @@ async function expireStaleApprovedRequests() {
 }
 
 export { addOrEnsureProductInProject, notifyShortagesOnRestock, expireStaleApprovedRequests };
+// Update a pending request (used by employee when editing a request)
+router.patch("/:id", async (req, res) => {
+  try {
+    const requestId = req.params.id;
+    const { type, subject, description } = req.body || {};
+
+    const existing = await prisma.employeeRequest.findUnique({
+      where: { id: requestId },
+      include: { employee: { select: { userId: true } } },
+    });
+
+    if (!existing) {
+      return res.status(404).json({ message: "Request not found." });
+    }
+
+    const isAdmin =
+      req.user.role === "ADMIN" ||
+      req.user.customRole?.name?.toUpperCase() === "ADMIN";
+    if (!isAdmin && existing.employee?.userId !== req.user.id) {
+      return res.status(403).json({ message: "Access denied." });
+    }
+
+    if (existing.status !== "PENDING") {
+      return res.status(400).json({ message: "Only pending requests can be updated." });
+    }
+
+    const updated = await prisma.employeeRequest.update({
+      where: { id: requestId },
+      data: {
+        ...(type ? { type } : {}),
+        ...(subject ? { subject: String(subject).trim() } : {}),
+        ...(description !== undefined ? { description: String(description).trim() } : {}),
+      },
+    });
+
+    // Trigger shortage/out-of-stock email alert if updated EQUIPMENT (TAKING) request has short items
+    if (updated.type === "EQUIPMENT" && updated.description) {
+      try {
+        const actionMatch = updated.description.match(/Action Type:\s*([^\n\r|]+)/i);
+        const action = actionMatch ? actionMatch[1].trim().toUpperCase() : "TAKING";
+        if (action.includes("TAKING") || action.includes("TAKE")) {
+          const requestedItems = extractRequestedItems(updated.description);
+          const urgencyMatch = updated.description.match(/Urgency Level:\s*([^\n\r|]+)/i);
+          const urgency = urgencyMatch ? urgencyMatch[1].trim() : "Normal";
+          const shortItems = [];
+
+          for (const itm of requestedItems) {
+            const invItem = await findInventoryItemForTarget(itm.code, itm.name, itm.id);
+            if (!invItem) continue;
+            const currentPhysicalStock = Number(invItem.quantity) || 0;
+            const reservedStock = await computeReservedStockForItem(invItem, updated.id);
+            const availableQty = Math.max(0, currentPhysicalStock - reservedStock);
+            if (availableQty < itm.quantity) {
+              shortItems.push({
+                inventoryItemId: invItem.id,
+                name: invItem.name || itm.name || itm.code,
+                requestedQty: itm.quantity,
+                availableQty,
+                shortageQty: itm.quantity - availableQty,
+                unit: invItem.unit || itm.unit || "Nos",
+              });
+            }
+          }
+
+          if (shortItems.length > 0) {
+            await handleShortageEmailOnRequest({
+              requestId: updated.id,
+              requestedBy: req.user?.fullName || req.user?.email || "Employee",
+              requestedByEmail: req.user?.email || null,
+              urgency,
+              shortItems,
+            });
+          }
+        }
+      } catch (shortageErr) {
+        console.warn("⚠️ Shortage email trigger error on update:", shortageErr);
+      }
+    }
+
+    return res.json({
+      message: "Request updated successfully.",
+      request: updated,
+    });
+  } catch (err) {
+    console.error("PATCH /requests/:id error:", err);
+    return res.status(500).json({ message: "Failed to update request." });
+  }
+});
+
 export default router;

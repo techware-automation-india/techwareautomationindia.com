@@ -2013,7 +2013,8 @@ const TrackRequests = ({ isAdmin = false }) => {
     // YEAR / MONTH FILTER
     // =====================================================
 
-    const createdDate = request.createdAt ? new Date(request.createdAt) : null;
+    const dateSource = request.startDate || request.createdAt;
+    const createdDate = dateSource ? new Date(dateSource) : null;
 
     if (!createdDate || Number.isNaN(createdDate.getTime())) {
       return false;

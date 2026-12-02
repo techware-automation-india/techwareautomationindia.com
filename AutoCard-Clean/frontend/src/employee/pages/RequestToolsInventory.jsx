@@ -857,7 +857,6 @@ export default function RequestToolsInventory() {
           updated.productId = "";
           updated.itemName = "";
           updated.isCustomProductId = false;
-          updated.selectedProducts = [];
           // Set productType name if known
           const matchedCat = adminCategoriesList.find((c) => c.id === value);
           updated.productType = matchedCat ? (matchedCat.name || "").trim() : (value === "ALL" ? "" : value);
@@ -925,16 +924,24 @@ export default function RequestToolsInventory() {
     );
   };
 
-  // Multi-Select for Products inside a specific Folder / Item Card (no extra Item # cards created!)
-  const handleCardProductMultiSelect = (cardId, selectedCodeVals) => {
+  // Multi-Select for Products inside a specific Folder / Item Card (preserves items from other folders!)
+  const handleCardProductMultiSelect = (cardId, selectedCodeVals, visibleCodeVals = null) => {
     setItems((prev) =>
       prev.map((card) => {
         if (card.id !== cardId) return card;
 
         const currentSelectedProducts = Array.isArray(card.selectedProducts) ? card.selectedProducts : [];
         const cleanVals = (selectedCodeVals || []).filter((v) => v !== "CUSTOM" && v !== "");
+        const visibleSet = Array.isArray(visibleCodeVals)
+          ? new Set(visibleCodeVals.map((v) => String(v).toLowerCase().trim()))
+          : null;
 
-        const newSelectedList = cleanVals.map((codeVal) => {
+        // Keep items that belong to other folders (not currently visible in the dropdown)
+        const preservedFromOtherFolders = visibleSet
+          ? currentSelectedProducts.filter((p) => !visibleSet.has(String(p.code).toLowerCase().trim()))
+          : [];
+
+        const newlySelectedFromVisible = cleanVals.map((codeVal) => {
           const cleanVal = String(codeVal).toLowerCase().trim();
           const existing = currentSelectedProducts.find(
             (p) => String(p.code).toLowerCase().trim() === cleanVal
@@ -947,14 +954,24 @@ export default function RequestToolsInventory() {
               (i.id && i.id.toLowerCase() === cleanVal)
           );
 
+          const rootCat = matchedInv ? getRootCategoryName(matchedInv, adminCategoriesList) : "";
+
           return {
             code: codeVal,
             name: matchedInv ? matchedInv.name : (existing ? existing.name : codeVal),
             unit: matchedInv?.unit || (existing ? existing.unit : "Nos"),
             quantity: existing ? existing.quantity : 1,
             stockQuantity: matchedInv?.stockQuantity,
+            productType: existing?.productType || card.productType || rootCat || "General",
+            level1Id: existing?.level1Id || card.level1Id || "ALL",
           };
         });
+
+        // Merge preserved + newly selected (deduplicated by code)
+        const mergedMap = new Map();
+        preservedFromOtherFolders.forEach((p) => mergedMap.set(String(p.code).toLowerCase().trim(), p));
+        newlySelectedFromVisible.forEach((p) => mergedMap.set(String(p.code).toLowerCase().trim(), p));
+        const newSelectedList = Array.from(mergedMap.values());
 
         // Update single-item compatibility fields so form validation & preview stay in sync
         const firstProd = newSelectedList[0];
@@ -965,6 +982,44 @@ export default function RequestToolsInventory() {
           itemName: firstProd ? firstProd.name : (card.isCustomProductId ? card.itemName : ""),
           unit: firstProd ? firstProd.unit : (card.unit || "Nos"),
           quantity: firstProd ? firstProd.quantity : (card.quantity || 1),
+        };
+      })
+    );
+  };
+
+  // Add a custom product into the Request Items List
+  const handleAddCustomProduct = (cardId) => {
+    setItems((prev) =>
+      prev.map((card) => {
+        if (card.id !== cardId) return card;
+        const code = (card.productId || "").trim();
+        const name = (card.itemName || "").trim();
+        if (!code || !name) {
+          toast.error("Please enter both Custom Product ID and Item Name.");
+          return card;
+        }
+        const currentSelected = Array.isArray(card.selectedProducts) ? card.selectedProducts : [];
+        const exists = currentSelected.some((p) => String(p.code).toLowerCase().trim() === code.toLowerCase());
+        if (exists) {
+          toast.error(`Item "${code}" is already in your request list.`);
+          return card;
+        }
+        const newProd = {
+          code,
+          name,
+          quantity: Math.max(1, Number(card.quantity) || 1),
+          unit: card.unit || "Nos",
+          productType: card.productType || "General",
+          level1Id: card.level1Id || "ALL",
+          isCustom: true,
+        };
+        return {
+          ...card,
+          selectedProducts: [...currentSelected, newProd],
+          isCustomProductId: false,
+          productId: "",
+          itemName: "",
+          quantity: 1,
         };
       })
     );
@@ -1070,8 +1125,9 @@ export default function RequestToolsInventory() {
       const card = items[i];
       const cardNum = items.length > 1 ? ` (Item #${i + 1})` : "";
 
+      const hasSelectedProds = Array.isArray(card.selectedProducts) && card.selectedProducts.length > 0;
       const hasCategorySelected = card.productType?.trim() || (card.level1Id && card.level1Id !== "ALL");
-      if (displayProductTypes.length > 0 && !hasCategorySelected) {
+      if (displayProductTypes.length > 0 && !hasCategorySelected && !hasSelectedProds) {
         toast.error(`Please select a Category / Root Level${cardNum}.`);
         return;
       }
@@ -1109,8 +1165,8 @@ export default function RequestToolsInventory() {
         }
         allRequestProducts.push({
           ...p,
-          productType: card.productType || "General",
-          level1Id: card.level1Id,
+          productType: p.productType || card.productType || "General",
+          level1Id: p.level1Id || card.level1Id,
         });
       }
     }
@@ -2070,7 +2126,12 @@ export default function RequestToolsInventory() {
                           handleItemChange(item.id, "productId", "");
                         } else {
                           handleItemChange(item.id, "isCustomProductId", false);
-                          handleCardProductMultiSelect(item.id, vals.filter(v => v !== "CUSTOM" && v !== ""));
+                          const visibleCodes = displayedForThisItem.map((inv) => inv.code || inv.sku || inv.id);
+                          handleCardProductMultiSelect(
+                            item.id,
+                            vals.filter((v) => v !== "CUSTOM" && v !== ""),
+                            visibleCodes
+                          );
                         }
                       }}
                       options={[
@@ -2116,10 +2177,10 @@ export default function RequestToolsInventory() {
                       <div className="flex items-center justify-between text-xs font-bold text-foreground">
                         <span className="flex items-center gap-1.5 text-primary">
                           <Check className="h-4 w-4 stroke-[2.5]" />
-                          Selected Products from this Folder ({item.selectedProducts.length})
+                          Request Items List ({item.selectedProducts.length})
                         </span>
                         <span className="text-[11px] font-medium text-muted-foreground">
-                          Adjust quantities below or in the dropdown
+                          Change Root 1–4 above anytime to add more items
                         </span>
                       </div>
 

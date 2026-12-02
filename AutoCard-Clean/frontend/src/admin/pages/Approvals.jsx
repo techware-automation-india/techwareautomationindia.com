@@ -2742,27 +2742,41 @@ const Approvals = () => {
                               {/* Standard Approve/Hold/Reject Buttons for non-return requests */}
                               {(() => {
                                 const { canApprove, canReject } = getApprovalPermissions(approval);
+                                const shortageItems = checkShortageItems(approval);
+                                const hasOutOfStock = shortageItems.some((it) => it.isOutOfStock);
+                                const hasPartialStock = !hasOutOfStock && shortageItems.length > 0;
+                                const isStockBlocked = hasOutOfStock || hasPartialStock;
                                 return (
                                   <div className="flex w-full gap-2 flex-wrap sm:flex-nowrap">
                                     <button
                                       type="button"
                                       onClick={() => review(approval, "approve")}
-                                      disabled={acting || !canApprove}
-                                      className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white shadow-lg transition ${
-                                        !canApprove
-                                          ? "bg-emerald-600/50 opacity-60 cursor-not-allowed"
-                                          : "bg-gradient-to-r from-emerald-600 to-emerald-700 shadow-emerald-500/20 hover:from-emerald-700 hover:to-emerald-800 hover:shadow-xl cursor-pointer"
+                                      disabled={acting || !canApprove || isStockBlocked}
+                                      className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold shadow-lg transition ${
+                                        isStockBlocked
+                                          ? "bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 shadow-none cursor-not-allowed opacity-85"
+                                          : !canApprove
+                                            ? "bg-emerald-600/50 text-white opacity-60 cursor-not-allowed"
+                                            : "bg-gradient-to-r from-emerald-600 to-emerald-700 text-white shadow-emerald-500/20 hover:from-emerald-700 hover:to-emerald-800 hover:shadow-xl cursor-pointer"
                                       }`}
-                                      title={!canApprove ? "View-only access: you cannot approve this request." : "Approve request"}
+                                      title={
+                                        isStockBlocked
+                                          ? "Cannot approve: item(s) out of stock or insufficient stock. Use Hold (Out of Stock) or Reject."
+                                          : !canApprove
+                                            ? "View-only access: you cannot approve this request."
+                                            : "Approve request"
+                                      }
                                     >
                                       <span key={acting ? "approve-loading" : "approve-icon"} className="inline-flex items-center justify-center">
                                         {acting ? (
                                           <Loader2 className="h-4 w-4 animate-spin" />
+                                        ) : isStockBlocked ? (
+                                          <AlertTriangle className="h-4 w-4" />
                                         ) : (
                                           <Check className="h-4 w-4" />
                                         )}
                                       </span>
-                                      <span>Approve</span>
+                                      <span>{hasOutOfStock ? "Out of Stock" : hasPartialStock ? "Insufficient Stock" : "Approve"}</span>
                                     </button>
 
                                     {approval.source === "REQUEST" && approval.type === "EQUIPMENT" && (

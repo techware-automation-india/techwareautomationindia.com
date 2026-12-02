@@ -85,7 +85,7 @@ console.log("🌐 Allowed CORS origins:", allowedOrigins);
 const allowVercelPreviewsValue = (process.env.ALLOW_VERCEL_PREVIEWS || "").toString().trim().toLowerCase();
 const allowHostingerValue = (process.env.ALLOW_HOSTINGER_SITES || "").toString().trim().toLowerCase();
 
-const allowVercelPattern = allowVercelPreviewsValue === "true";
+const allowVercelPattern = allowVercelPreviewsValue !== "false";
 const allowHostingerPattern = allowHostingerValue === "true";
 
 // Updated regex to match all Vercel deployment URLs including previews

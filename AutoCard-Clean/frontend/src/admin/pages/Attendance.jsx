@@ -5390,7 +5390,7 @@ const getRequestTypeInfo = (request, attendanceRecord) => {
                               <td className="px-4 py-3 whitespace-nowrap">
                                 {rec.status === "HOLIDAY" ? (
                                   <span className="text-xs text-muted-foreground">{rec.note || "Holiday"}</span>
-                                ) : parseAttendanceNoteSegments(rec.note, rec).length > 0 ? (
+                                ) : rec.note && String(rec.note).trim() ? (
                                   <button
                                     type="button"
                                     onClick={() => openAttendanceReason(rec, data?.employee?.fullName, data?.employee?.id)}

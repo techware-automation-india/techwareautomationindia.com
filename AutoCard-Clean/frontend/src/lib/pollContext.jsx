@@ -20,7 +20,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { apiGet, getToken } from "./api.js";
 import { getAuthUser } from "./auth.js";
 
-const POLL_INTERVAL = 5000; // 5 seconds
+const POLL_INTERVAL = 30000; // 30 seconds
 
 const PollContext = createContext({
   pollTick: 0,

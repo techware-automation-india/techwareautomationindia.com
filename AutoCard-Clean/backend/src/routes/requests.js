@@ -2224,6 +2224,7 @@ router.get(
           orderBy: {
             createdAt: "desc",
           },
+          take: Math.min(Number(req.query.limit) || 200, 500),
         });
 
       const result = await Promise.all(

@@ -2264,13 +2264,13 @@ const getRequestTypeInfo = (request, attendanceRecord) => {
     };
   }
 
-  // 3. Equipment
+  // 3. Equipment (in Attendance modal, treat as Attendance Request)
   if (reqType === "EQUIPMENT") {
     return {
-      category: "Equipment Request Details",
-      typeLabel: "Equipment Request",
-      displayTitle: subject || "Equipment Request",
-      iconType: "equipment",
+      category: "Attendance Request Details",
+      typeLabel: "Attendance Request",
+      displayTitle: subject || "Attendance Request",
+      iconType: "attendance",
     };
   }
 

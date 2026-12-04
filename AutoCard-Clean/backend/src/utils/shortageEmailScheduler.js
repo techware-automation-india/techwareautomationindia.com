@@ -10,7 +10,18 @@ const dataDir = path.resolve(__dirname, "../../data");
 const alertSettingsPath = path.join(dataDir, "inventory-alert-settings.json");
 const pendingShortagesPath = path.join(dataDir, "pending-shortage-emails.json");
 
-function getRecipientEmails() {
+async function getRecipientEmails() {
+  try {
+    const dbSetting = await prisma.inventoryAlertSetting?.findUnique({ where: { id: "default" } });
+    if (dbSetting) {
+      const emails = [
+        ...(Array.isArray(dbSetting.employeeEmails) ? dbSetting.employeeEmails : []),
+        ...(Array.isArray(dbSetting.adminEmails) ? dbSetting.adminEmails : []),
+      ];
+      const cleaned = [...new Set(emails.map((e) => String(e || "").trim().toLowerCase()).filter(Boolean))];
+      if (cleaned.length > 0) return cleaned;
+    }
+  } catch {}
   try {
     if (fs.existsSync(alertSettingsPath)) {
       const settings = JSON.parse(fs.readFileSync(alertSettingsPath, "utf8"));
@@ -57,7 +68,7 @@ export async function handleShortageEmailOnRequest({ requestId, requestedBy, req
 
   const normalizedUrgency = String(urgency || "Normal").trim().toUpperCase();
   const isImmediate = normalizedUrgency.includes("EMERGENCY") || normalizedUrgency.includes("EMG");
-  const baseEmails = getRecipientEmails();
+  const baseEmails = await getRecipientEmails();
   console.log("📧 [shortageEmailScheduler] handleShortageEmailOnRequest data:", {
     requestId,
     requestedBy,
@@ -148,7 +159,7 @@ export function startDailyShortageEmailScheduler() {
         return;
       }
 
-      const baseEmails = getRecipientEmails();
+      const baseEmails = await getRecipientEmails();
       const userEmails = stillShort.map((s) => s.requestedByEmail).filter(Boolean);
       const toEmails = [...new Set([...baseEmails, ...userEmails])];
       if (toEmails.length === 0) {

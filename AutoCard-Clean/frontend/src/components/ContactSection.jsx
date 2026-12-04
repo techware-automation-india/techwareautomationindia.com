@@ -217,7 +217,7 @@ const ContactSection = () => {
               <div className="space-y-2 text-sm text-muted-foreground">
                 <div className="flex justify-between">
                   <span>Monday - Saturday</span>
-                  <span>10:00 AM - 06:00 PM</span>
+                  <span>10:00 AM - 06:30 PM</span>
                 </div>
 
                 <div className="flex justify-between">

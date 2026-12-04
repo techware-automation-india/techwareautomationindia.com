@@ -800,6 +800,7 @@ router.get("/my", async (req, res) => {
                 select: {
                   fullName: true,
                   email: true,
+                  role: true,
                 },
               },
             },
@@ -810,8 +811,17 @@ router.get("/my", async (req, res) => {
         },
       });
 
+    const visibleRequests = requests.filter(
+      (r) =>
+        !(
+          r.type === "CORRECTION" &&
+          (r.employee?.user?.role === "ADMIN" ||
+            String(r.reviewNote || "").includes("Auto-approved (Admin request"))
+        )
+    );
+
     const result = await Promise.all(
-      requests.map(async (request) => {
+      visibleRequests.map(async (request) => {
         const notification =
           request.type === "CORRECTION"
             ? await formatCorrectionNotification(
@@ -1936,6 +1946,7 @@ router.post(["/my", "/"], async (req, res) => {
     });
 
     // Trigger shortage/out-of-stock email alert (immediate for Emergency, 6 PM digest for Normal/Urgent)
+    let emailError = null;
     if (parsed.data.type === "EQUIPMENT" && finalDescription) {
       try {
         const actionMatch = finalDescription.match(/Action Type:\s*([^\n\r|]+)/i);
@@ -1971,19 +1982,23 @@ router.post(["/my", "/"], async (req, res) => {
 
           if (shortItems.length > 0) {
             console.log(`📧 [Requests] Triggering handleShortageEmailOnRequest for ${shortItems.length} short item(s), urgency=${urgency}`);
-            await handleShortageEmailOnRequest({
+            const emailRes = await handleShortageEmailOnRequest({
               requestId: createdRequest.id,
               requestedBy: req.user?.fullName || req.user?.email || "Employee",
               requestedByEmail: req.user?.email || null,
               urgency,
               shortItems,
             });
+            if (emailRes && emailRes.success === false && !emailRes.skipped) {
+              emailError = emailRes.error || "Failed to send shortage email.";
+            }
           } else {
             console.log(`✅ [Requests] No short items for request id=${createdRequest.id}`);
           }
         }
       } catch (shortageErr) {
         console.warn("⚠️ Shortage email trigger error:", shortageErr);
+        emailError = shortageErr?.message || "Shortage email trigger error.";
       }
     }
 
@@ -2215,6 +2230,7 @@ router.get(
                   select: {
                     fullName: true,
                     email: true,
+                    role: true,
                   },
                 },
               },
@@ -2227,8 +2243,17 @@ router.get(
           take: Math.min(Number(req.query.limit) || 200, 500),
         });
 
+      const visibleRequests = requests.filter(
+        (r) =>
+          !(
+            r.type === "CORRECTION" &&
+            (r.employee?.user?.role === "ADMIN" ||
+              String(r.reviewNote || "").includes("Auto-approved (Admin request"))
+          )
+      );
+
       const result = await Promise.all(
-        requests.map(async (request) => {
+        visibleRequests.map(async (request) => {
           const notification =
             request.type === "CORRECTION"
               ? await formatCorrectionNotification(
@@ -3253,6 +3278,7 @@ async function handleInventoryStockUpdate(request, note, isProductFoundAction = 
         } catch {}
 
         const stockUpdateNotes = [];
+        const shortageItems = [];
         for (const target of allTargetItems) {
           const tCode = target.code;
           const tName = target.name;
@@ -4399,6 +4425,7 @@ const handleFoundRequest = async (req, res) => {
         }
 
         const stockUpdateNotes = [];
+        const shortageItems = [];
 
         // 2. Process stock updates inside transaction
         if (isReturnRequest) {
@@ -4496,32 +4523,45 @@ const handleFoundRequest = async (req, res) => {
             }
 
             const currentQty = Number(item.quantity) || 0;
+            let issueQty = tQty;
             if (currentQty < tQty) {
-              throw new Error(`Insufficient stock in store for '${item.name}' (${item.code || "N/A"}). Available: ${currentQty} ${item.unit || "Nos"}, Required: ${tQty} ${item.unit || "Nos"}.`);
+              issueQty = Math.max(0, currentQty);
+              shortageItems.push({
+                name: item.name || tName || "Item",
+                code: item.code || tCode || "N/A",
+                requestedQty: tQty,
+                availableQty: currentQty,
+                shortageQty: tQty - issueQty,
+                unit: item.unit || "Nos",
+              });
             }
 
-            // Decrement stock atomically
-            await tx.inventoryItem.update({
-              where: { id: item.id },
-              data: { quantity: { decrement: tQty } },
-            });
+            if (issueQty > 0) {
+              // Decrement stock atomically
+              await tx.inventoryItem.update({
+                where: { id: item.id },
+                data: { quantity: { decrement: issueQty } },
+              });
 
-            // Record outward issue log
-            await tx.inventoryIssue.create({
-              data: {
-                inventoryItemId: item.id,
-                itemName: item.name || tName || "Issued Item",
-                assignedToPerson: employeeName,
-                projectName: projectName,
-                companyName: "TECHWARE AUTOMATION (INDIA)",
-                quantity: tQty,
-                issueDate: new Date(),
-                status: "ISSUED",
-                notes: `Issued via Request #${currentReq.id.slice(-6)} [PRODUCT_FOUND]`,
-              },
-            });
+              // Record outward issue log
+              await tx.inventoryIssue.create({
+                data: {
+                  inventoryItemId: item.id,
+                  itemName: item.name || tName || "Issued Item",
+                  assignedToPerson: employeeName,
+                  projectName: projectName,
+                  companyName: "TECHWARE AUTOMATION (INDIA)",
+                  quantity: issueQty,
+                  issueDate: new Date(),
+                  status: "ISSUED",
+                  notes: `Issued via Request #${currentReq.id.slice(-6)} [PRODUCT_FOUND]`,
+                },
+              });
 
-            stockUpdateNotes.push(`[STOCK_UPDATED] Stock updated for ${item.code || item.name} (${currentQty} -> ${currentQty - tQty} ${item.unit || "Nos"})`);
+              stockUpdateNotes.push(`[STOCK_UPDATED] Stock updated for ${item.code || item.name} (${currentQty} -> ${currentQty - issueQty} ${item.unit || "Nos"})`);
+            } else {
+              stockUpdateNotes.push(`[OUT_OF_STOCK] ${item.code || item.name} (${tQty} ${item.unit || "Nos"} pending restock)`);
+            }
           }
         }
 
@@ -5127,7 +5167,7 @@ export { addOrEnsureProductInProject, notifyShortagesOnRestock, expireStaleAppro
 router.patch("/:id", async (req, res) => {
   try {
     const requestId = req.params.id;
-    const { type, subject, description } = req.body || {};
+    const { type, subject, description, items } = req.body || {};
 
     const existing = await prisma.employeeRequest.findUnique({
       where: { id: requestId },
@@ -5149,12 +5189,50 @@ router.patch("/:id", async (req, res) => {
       return res.status(400).json({ message: "Only pending requests can be updated." });
     }
 
+    let nextDescription = description !== undefined ? String(description).trim() : existing.description;
+    if (description === undefined && Array.isArray(items) && items.length > 0) {
+      const lines = String(existing.description || "").split("\n");
+      const headerLines = [];
+      const footerLines = [];
+      for (const line of lines) {
+        const l = line.trim();
+        if (
+          l.startsWith("Action Type:") ||
+          l.startsWith("Category:") ||
+          l.startsWith("Project Name:") ||
+          l.startsWith("Project Code:") ||
+          l.startsWith("Urgency Level:") ||
+          l.startsWith("Date:")
+        ) {
+          headerLines.push(line);
+        } else if (l.startsWith("Purpose / Work Details / Remarks:")) {
+          footerLines.push(line);
+        }
+      }
+      const itemLines =
+        items.length === 1
+          ? [
+              `Product ID: ${items[0].code || "CUSTOM"}`,
+              `Item Name: ${items[0].name || items[0].code || "Item"}`,
+              `Quantity: ${Number(items[0].quantity) || 1}`,
+              `Unit: ${items[0].unit || "Nos"}`,
+            ]
+          : [
+              `Items (${items.length}):`,
+              ...items.map(
+                (it, idx) =>
+                  `${idx + 1}. [${it.code || "CUSTOM"}] ${it.name || it.code || "Item"} (Qty: ${Number(it.quantity) || 1}, ${it.unit || "Nos"})`
+              ),
+            ];
+      nextDescription = [...headerLines, ...itemLines, ...footerLines].join("\n");
+    }
+
     const updated = await prisma.employeeRequest.update({
       where: { id: requestId },
       data: {
         ...(type ? { type } : {}),
         ...(subject ? { subject: String(subject).trim() } : {}),
-        ...(description !== undefined ? { description: String(description).trim() } : {}),
+        ...(nextDescription !== undefined ? { description: nextDescription } : {}),
       },
     });
 

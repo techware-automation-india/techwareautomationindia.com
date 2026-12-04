@@ -37,15 +37,27 @@ const readAlertSettings = () => {
 };
 
 // GET /api/inventory/alert-settings
-router.get("/alert-settings", requireAuth, requireRole("ADMIN"), (_req, res) => {
+router.get("/alert-settings", requireAuth, requireRole("ADMIN"), async (_req, res) => {
+  try {
+    const dbSetting = await prisma.inventoryAlertSetting?.findUnique({ where: { id: "default" } });
+    if (dbSetting) {
+      return res.json({
+        settings: {
+          employeeEmails: Array.isArray(dbSetting.employeeEmails) ? dbSetting.employeeEmails : [],
+          notifyOutOfStock: Boolean(dbSetting.notifyOutOfStock),
+          notifyLowStock: Boolean(dbSetting.notifyLowStock),
+          notifyShortageOrder: Boolean(dbSetting.notifyShortageOrder),
+        },
+      });
+    }
+  } catch {}
   return res.json({ settings: readAlertSettings() });
 });
 
 // PUT /api/inventory/alert-settings
-router.put("/alert-settings", requireAuth, requireRole("ADMIN"), (req, res) => {
+router.put("/alert-settings", requireAuth, requireRole("ADMIN"), async (req, res) => {
   try {
     const {
-      adminEmails = [],
       employeeEmails = [],
       notifyOutOfStock = true,
       notifyLowStock = true,
@@ -58,12 +70,22 @@ router.put("/alert-settings", requireAuth, requireRole("ADMIN"), (req, res) => {
         : [];
 
     const settings = {
-      adminEmails: cleanEmails(adminEmails),
+      adminEmails: [],
       employeeEmails: cleanEmails(employeeEmails),
       notifyOutOfStock: Boolean(notifyOutOfStock),
       notifyLowStock: Boolean(notifyLowStock),
       notifyShortageOrder: Boolean(notifyShortageOrder),
     };
+
+    try {
+      await prisma.inventoryAlertSetting?.upsert({
+        where: { id: "default" },
+        update: settings,
+        create: { id: "default", ...settings },
+      });
+    } catch (dbErr) {
+      console.warn("⚠️ InventoryAlertSetting DB upsert skipped:", dbErr.message);
+    }
 
     fs.mkdirSync(path.dirname(alertSettingsPath), { recursive: true });
     fs.writeFileSync(alertSettingsPath, JSON.stringify(settings, null, 2));
@@ -98,7 +120,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
+  limits: { fileSize: 15 * 1024 * 1024 }, // 15MB limit
   fileFilter: (_req, file, cb) => {
     if (file.mimetype.startsWith("image/")) {
       cb(null, true);
@@ -109,22 +131,28 @@ const upload = multer({
 });
 
 // Upload item photo endpoint
-router.post("/upload", requireAuth, upload.single("photo"), (req, res) => {
-  try {
-    if (!req.file) {
-      return res.status(400).json({ message: "No file uploaded." });
+router.post("/upload", requireAuth, (req, res) => {
+  upload.single("photo")(req, res, (uploadErr) => {
+    if (uploadErr) {
+      console.error("Multer upload error:", uploadErr);
+      return res.status(400).json({ message: uploadErr.message || "File upload failed." });
     }
-    // Ensure file is readable by the web server on Linux/Hostinger
     try {
-      fs.chmodSync(req.file.path, 0o644);
-    } catch (_) {}
+      if (!req.file) {
+        return res.status(400).json({ message: "No file uploaded." });
+      }
+      // Ensure file is readable by the web server on Linux/Hostinger
+      try {
+        fs.chmodSync(req.file.path, 0o644);
+      } catch (_) {}
 
-    const photoUrl = `/uploads/inventory/${req.file.filename}`;
-    res.json({ photoUrl, img: photoUrl, url: photoUrl, message: "Photo uploaded successfully." });
-  } catch (err) {
-    console.error("Upload failed:", err);
-    res.status(500).json({ message: "Failed to upload photo." });
-  }
+      const photoUrl = `/uploads/inventory/${req.file.filename}`;
+      res.json({ photoUrl, img: photoUrl, url: photoUrl, message: "Photo uploaded successfully." });
+    } catch (err) {
+      console.error("Upload failed:", err);
+      res.status(500).json({ message: "Failed to upload photo." });
+    }
+  });
 });
 
 // GET /inventory/assigned-users — Get users who have access to inventory submodules

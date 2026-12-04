@@ -1335,6 +1335,7 @@ const TrackRequests = ({ isAdmin = false }) => {
   const [notFoundModal, setNotFoundModal] = useState(null);
   const [notFoundReason, setNotFoundReason] = useState("");
   const [notFoundLoading, setNotFoundLoading] = useState(false);
+  const [shortagePopup, setShortagePopup] = useState(null);
 
   const handleMarkProductFound = async (requestId) => {
     if (!requestId || markingId) return;
@@ -1343,6 +1344,20 @@ const TrackRequests = ({ isAdmin = false }) => {
     try {
       await apiPost(`/requests/${cleanId}/found`, {});
       toast.success("Product marked as found / item received successfully!");
+      const currentReq = requests.find((r) => String(r.id).replace(/^request-/, "") === cleanId);
+      const pendingShortages = requests.filter(
+        (r) =>
+          String(r.status || "").toUpperCase() === "PENDING" &&
+          (String(r.subject || "").includes("[SHORTAGE BACKORDER]") ||
+            String(r.reviewNote || "").includes("[ON_HOLD]"))
+      );
+      if (pendingShortages.length > 0 || String(currentReq?.reviewNote || "").includes("[PARTIALLY_APPROVED]")) {
+        setShortagePopup({
+          title: currentReq?.subject || "Shortage / Out-of-Stock Items Pending",
+          pendingRequests: pendingShortages,
+          reviewNote: currentReq?.reviewNote || "",
+        });
+      }
       await loadRequests();
     } catch (err) {
       toast.error(err.message || "Failed to update product status.");
@@ -1478,14 +1493,32 @@ const TrackRequests = ({ isAdmin = false }) => {
               id: `leave-${request.id}`,
               type: "LEAVE",
               subject: `${request.leaveType?.name || "Leave"} request`,
+              leaveTypeName: request.leaveType?.name || "Leave",
+              startDate: request.startDate,
+              endDate: request.endDate,
+              totalDays: request.totalDays,
+              reason: request.reason || "",
               status: normalizeStatus(request.status, request.reason, request.reviewNote),
               createdAt: request.createdAt,
               reviewedAt: request.reviewedAt || null,
-              description:
-                `${new Date(request.startDate).toLocaleDateString()} – ` +
-                `${new Date(request.endDate).toLocaleDateString()} · ` +
-                `${request.totalDays} day(s)` +
-                (request.reason ? `\nReason: ${request.reason}` : ""),
+              description: (() => {
+                const fmt = (d) =>
+                  d
+                    ? new Date(d).toLocaleDateString("en-GB", {
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                      })
+                    : "";
+                const s = fmt(request.startDate);
+                const e = fmt(request.endDate);
+                const dateStr = s ? (e && s !== e ? `${s} - ${e}` : s) : "—";
+                const dayLabel = Number(request.totalDays) === 1 ? "day" : "days";
+                return (
+                  `Leave Date: ${dateStr}\nLeave Days: ${request.totalDays} ${dayLabel}` +
+                  (request.reason ? `\nReason: ${request.reason}` : "")
+                );
+              })(),
               reviewNote: request.reviewNote,
               employee: request.employee || currentEmployeeInfo,
             }))
@@ -3829,6 +3862,72 @@ const TrackRequests = ({ isAdmin = false }) => {
                 className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
               >
                 {savingEdit ? "Saving..." : "Save Changes"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {shortagePopup && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card shadow-2xl overflow-hidden">
+            {/* Header Banner */}
+            <div className="bg-amber-500/10 border-b border-amber-500/20 px-5 py-4 flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-foreground">
+                    Out of Stock / Shortage Items
+                  </h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Available items marked found. Remaining items are pending restock:
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShortagePopup(null)}
+                className="rounded-lg p-1.5 text-muted-foreground hover:bg-background/60 hover:text-foreground transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-5 space-y-2.5 max-h-64 overflow-y-auto">
+              {shortagePopup.pendingRequests?.length > 0 ? (
+                shortagePopup.pendingRequests.map((sr) => (
+                  <div
+                    key={sr.id}
+                    className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3.5 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-foreground">{sr.subject}</span>
+                      <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                        Pending Restock
+                      </span>
+                    </div>
+                    {sr.reviewNote && (
+                      <p className="text-[11px] text-muted-foreground leading-relaxed">{sr.reviewNote}</p>
+                    )}
+                  </div>
+                ))
+              ) : (
+                <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3.5 text-xs text-foreground leading-relaxed">
+                  {shortagePopup.reviewNote || "Remaining out-of-stock item(s) are pending restock."}
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="px-5 py-3.5 bg-muted/30 border-t border-border flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShortagePopup(null)}
+                className="px-5 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition-colors shadow-xs"
+              >
+                OK, Got it
               </button>
             </div>
           </div>

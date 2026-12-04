@@ -73,7 +73,7 @@ export async function handleShortageEmailOnRequest({ requestId, requestedBy, req
       ? [...new Set([...baseEmails, String(requestedByEmail).trim().toLowerCase()])]
       : baseEmails;
     if (toEmails.length > 0) {
-      await sendShortageAlertEmail({
+      return await sendShortageAlertEmail({
         toEmails,
         requestedBy,
         urgency: urgency || "Emergency",
@@ -81,7 +81,7 @@ export async function handleShortageEmailOnRequest({ requestId, requestedBy, req
         items: shortItems,
       });
     }
-    return;
+    return { success: false, error: "No recipient emails configured in Admin Settings." };
   }
 
   // Urgent / Normal urgency: queue for 6:00 PM daily digest until restocked
@@ -110,9 +110,11 @@ export function startDailyShortageEmailScheduler() {
   setInterval(async () => {
     try {
       const now = new Date();
-      if (now.getHours() !== 18 || now.getMinutes() !== 0) return;
+      const hour = now.getHours();
+      const minute = now.getMinutes();
+      if (hour !== 17 || minute !== 0) return;
 
-      const dateKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      const dateKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}-${hour}`;
       if (lastSentDateKey === dateKey) return;
 
       const pending = readPendingShortages();

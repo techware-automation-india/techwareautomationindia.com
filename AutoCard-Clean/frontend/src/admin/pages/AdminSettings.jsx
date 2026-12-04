@@ -54,8 +54,17 @@ const AdminSettings = () => {
       setAdminEmails((p) => [...new Set([...p, ...parts])]);
       setAdminInput("");
     } else {
-      setEmployeeEmails((p) => [...new Set([...p, ...parts])]);
+      const next = [...new Set([...employeeEmails, ...parts])];
+      setEmployeeEmails(next);
       setEmpInput("");
+      apiPut("/inventory/alert-settings", {
+        employeeEmails: next,
+        notifyOutOfStock,
+        notifyLowStock,
+        notifyShortageOrder,
+      })
+        .then(() => toast.success("Email added & saved!"))
+        .catch((err) => toast.error(err.message || "Failed to save email."));
     }
   };
 
@@ -108,27 +117,38 @@ const AdminSettings = () => {
       </div>
 
       {/* Employee Emails */}
-      <div className="rounded-2xl border border-border bg-card p-6 space-y-4">
-        <div className="flex items-center gap-2.5">
-          <Mail className="h-5 w-5 text-emerald-600" />
-          <div>
-            <h2 className="font-semibold text-base">Employee Alert Emails</h2>
-            <p className="text-xs text-muted-foreground">
-              Storekeeper or procurement employee emails to notify on stockouts & shortage orders.
-            </p>
+      <div className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
+        <div className="px-6 py-4 border-b border-border/70 bg-emerald-500/[0.04] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <Mail className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="font-semibold text-base text-foreground">Employee Alert Emails</h2>
+              <p className="text-xs text-muted-foreground">
+                Storekeeper or procurement employee emails to notify on stockouts &amp; shortage orders.
+              </p>
+            </div>
           </div>
+          <span className="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+            {employeeEmails.length} {employeeEmails.length === 1 ? "Recipient" : "Recipients"}
+          </span>
         </div>
 
-        <div className="flex gap-2">
-          <input
-            type="email"
-            value={empInput}
-            onChange={(e) => setEmpInput(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addEmail("emp"))}
-            placeholder="storekeeper@techware.com"
-            className="flex-1 px-4 py-2 rounded-xl border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
-          />
-          <button
+        <div className="p-6 space-y-4">
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <Mail className="h-4 w-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="email"
+                value={empInput}
+                onChange={(e) => setEmpInput(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addEmail("emp"))}
+                placeholder="Enter email (e.g. storekeeper@techware.com)"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500/50 transition"
+              />
+            </div>
+            <button
             type="button"
             onClick={() => addEmail("emp")}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:opacity-90 cursor-pointer"
@@ -146,17 +166,48 @@ const AdminSettings = () => {
                 key={email}
                 className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20"
               >
-                {email}
                 <button
                   type="button"
-                  onClick={() => setEmployeeEmails((p) => p.filter((e) => e !== email))}
+                  onClick={() => {
+                    const updated = window.prompt("Edit employee alert email:", email);
+                    if (updated && updated.trim() && updated.includes("@")) {
+                      const clean = updated.trim().toLowerCase();
+                      const next = employeeEmails.map((e) => (e === email ? clean : e));
+                      setEmployeeEmails(next);
+                      apiPut("/inventory/alert-settings", {
+                        employeeEmails: next,
+                        notifyOutOfStock,
+                        notifyLowStock,
+                        notifyShortageOrder,
+                      }).then(() => toast.success("Email updated & saved!"));
+                    }
+                  }}
+                  className="hover:underline cursor-pointer"
+                  title="Click to edit email"
+                >
+                  {email}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = employeeEmails.filter((e) => e !== email);
+                    setEmployeeEmails(next);
+                    apiPut("/inventory/alert-settings", {
+                      employeeEmails: next,
+                      notifyOutOfStock,
+                      notifyLowStock,
+                      notifyShortageOrder,
+                    }).then(() => toast.success("Email removed & saved!"));
+                  }}
                   className="hover:text-destructive cursor-pointer"
+                  title="Remove email"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
               </span>
             ))
           )}
+        </div>
         </div>
       </div>
 

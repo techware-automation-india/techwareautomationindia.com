@@ -8,6 +8,7 @@ import {
   FolderKanban,
   RotateCcw,
   PackagePlus,
+  Package,
   ShieldAlert,
   Tag,
   Plus,
@@ -494,7 +495,17 @@ const SearchableDropdown = ({
   );
 };
 
+const resolveItemImageUrl = (raw) => {
+  if (!raw || typeof raw !== "string") return null;
+  const s = raw.trim();
+  if (!s) return null;
+  if (/^(https?:|data:|blob:)/i.test(s)) return s;
+  const apiBase = (import.meta.env.VITE_API_URL || "http://localhost:4000").replace(/\/api\/?$/, "");
+  return s.startsWith("/") ? `${apiBase}${s}` : `${apiBase}/${s}`;
+};
+
 export default function RequestToolsInventory() {
+  const [previewImage, setPreviewImage] = useState(null);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -964,6 +975,9 @@ export default function RequestToolsInventory() {
             stockQuantity: matchedInv?.stockQuantity,
             productType: existing?.productType || card.productType || rootCat || "General",
             level1Id: existing?.level1Id || card.level1Id || "ALL",
+            image: matchedInv?.photoUrl || matchedInv?.img || existing?.image || null,
+            specifications: matchedInv?.specifications || existing?.specifications || null,
+            description: matchedInv?.description || existing?.description || "",
           };
         });
 
@@ -1034,7 +1048,7 @@ export default function RequestToolsInventory() {
         const currentSelected = Array.isArray(card.selectedProducts) ? card.selectedProducts : [];
         const updatedList = currentSelected.map((prod) => {
           if (String(prod.code).toLowerCase().trim() === cleanVal) {
-            return { ...prod, quantity: Math.max(1, newQty) };
+            return { ...prod, quantity: newQty === "" ? "" : Math.max(1, newQty) };
           }
           return prod;
         });
@@ -1957,7 +1971,6 @@ export default function RequestToolsInventory() {
                         value={effectiveL1Id || "ALL"}
                         onChange={(val) => handleItemLevelChange(item.id, 1, val)}
                         options={[
-                          { value: "ALL", label: "-- Choose Root 1 --" },
                           ...root1Filtered.map((c) => ({ value: c.id, label: c.name })),
                           ...filteredDisplayProductTypes
                             .filter((pt) => !root1Filtered.some((c) => (c.name || "").toLowerCase() === pt.toLowerCase()))
@@ -1984,23 +1997,13 @@ export default function RequestToolsInventory() {
                         value={item.level2Id || "ALL"}
                         onChange={(val) => handleItemLevelChange(item.id, 2, val)}
                         disabled={!effectiveL1Id || itemLevel2Options.length === 0}
-                        options={[
-                          {
-                            value: "ALL",
-                            label: !effectiveL1Id
-                              ? "Select Root 1 First"
-                              : itemLevel2Options.length === 0
-                                ? "No Sub-folders"
-                                : "All Sub-folders",
-                          },
-                          ...filteredLevel2Options.map((c) => ({ value: c.id, label: c.name })),
-                        ]}
+                        options={filteredLevel2Options.map((c) => ({ value: c.id, label: c.name }))}
                         placeholder={
                           !effectiveL1Id
                             ? "Select Root 1 First"
                             : itemLevel2Options.length === 0
                               ? "No Sub-folders"
-                              : "All Sub-folders"
+                              : "-- Choose Root 2 --"
                         }
                         size="sm"
                       />
@@ -2082,200 +2085,196 @@ export default function RequestToolsInventory() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {/* Product ID / Code */}
-                  <div>
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5 flex items-center justify-between">
-                      <span className="flex items-center gap-1.5 flex-wrap">
-                        <span>Product ID / Part Code <span className="text-rose-500">*</span></span>
-                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">
-                          multi-select & qty enabled
+                <div className="space-y-4">
+                  {/* Visual Item Cards Grid (Image, Stock, Technical Specs & Add/Remove) */}
+                  {(effectiveL1Id || item.productType) &&
+                    !(itemLevel2Options.length > 0 && (!item.level2Id || item.level2Id === "ALL")) &&
+                    !(itemLevel3Options.length > 0 && (!item.level3Id || item.level3Id === "ALL")) &&
+                    !(itemLevel4Options.length > 0 && (!item.level4Id || item.level4Id === "ALL")) &&
+                    displayedForThisItem.length > 0 && (
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                          Browse Items ({displayedForThisItem.length})
                         </span>
-                      </span>
-                      {displayedForThisItem.length > 0 && (
-                        <span className="text-[11px] text-primary font-bold">
-                          {displayedForThisItem.length} items found
-                        </span>
-                      )}
-                    </label>
-
-                    <SearchableDropdown
-                      disabled={!effectiveL1Id && !item.productType}
-                      multiple={true}
-                      value={
-                        item.isCustomProductId
-                          ? ["CUSTOM"]
-                          : (Array.isArray(item.selectedProducts) && item.selectedProducts.length > 0)
-                            ? item.selectedProducts.map((p) => p.code)
-                            : item.productId ? [item.productId] : []
-                      }
-                      selectedQuantities={
-                        (Array.isArray(item.selectedProducts) && item.selectedProducts.length > 0)
-                          ? item.selectedProducts.reduce((acc, p) => {
-                              acc[String(p.code)] = p.quantity || 1;
-                              return acc;
-                            }, {})
-                          : item.productId ? { [String(item.productId)]: item.quantity || 1 } : {}
-                      }
-                      onQuantityChange={(codeVal, newQty) => {
-                        handleCardProductQuantityChange(item.id, codeVal, newQty);
-                      }}
-                      onMultiChange={(vals) => {
-                        if (vals.includes("CUSTOM")) {
-                          handleItemChange(item.id, "isCustomProductId", true);
-                          handleItemChange(item.id, "productId", "");
-                        } else {
-                          handleItemChange(item.id, "isCustomProductId", false);
-                          const visibleCodes = displayedForThisItem.map((inv) => inv.code || inv.sku || inv.id);
-                          handleCardProductMultiSelect(
-                            item.id,
-                            vals.filter((v) => v !== "CUSTOM" && v !== ""),
-                            visibleCodes
-                          );
-                        }
-                      }}
-                      options={[
-                        ...((effectiveL1Id || item.productType)
-                          ? displayedForThisItem.map((inv) => {
-                              const codeVal = inv.code || inv.sku || inv.id;
-                              return {
-                                value: codeVal,
-                                label: `${codeVal}${inv.name ? ` — ${inv.name}` : ""}`,
-                                subLabel: inv.sku && inv.sku !== codeVal ? `SKU: ${inv.sku}` : "",
-                              };
-                            })
-                          : []),
-                        ...((effectiveL1Id || item.productType)
-                          ? [{ value: "CUSTOM", label: "➕ Enter Custom Product ID / Code Not Listed" }]
-                          : []),
-                      ]}
-                      placeholder={
-                        !effectiveL1Id && !item.productType
-                          ? "-- Select Root 1 / Category first --"
-                          : displayedForThisItem.length === 0
-                            ? "-- No items found in category --"
-                            : "-- Select Product ID(s) / Code(s) --"
-                      }
-                      size="md"
-                    />
-
-                    {item.isCustomProductId && (
-                      <input
-                        type="text"
-                        required
-                        placeholder="Enter custom product ID or part code..."
-                        value={item.productId}
-                        onChange={(e) => handleItemChange(item.id, "productId", e.target.value)}
-                        className="mt-2 w-full rounded-xl border border-border bg-background px-3.5 py-2 text-sm font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-                      />
-                    )}
-                  </div>
-
-                  {/* Selected Products Table / List for this Folder Group */}
-                  {Array.isArray(item.selectedProducts) && item.selectedProducts.length > 0 && (
-                    <div className="md:col-span-2 space-y-2 pt-1">
-                      <div className="flex items-center justify-between text-xs font-bold text-foreground">
-                        <span className="flex items-center gap-1.5 text-primary">
-                          <Check className="h-4 w-4 stroke-[2.5]" />
-                          Request Items List ({item.selectedProducts.length})
-                        </span>
-                        <span className="text-[11px] font-medium text-muted-foreground">
-                          Change Root 1–4 above anytime to add more items
+                        <span className="text-[11px] text-muted-foreground">
+                          Click + Add to include in your request list
                         </span>
                       </div>
+                      <div className="flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory">
+                        {displayedForThisItem.map((inv) => {
+                          const codeVal = inv.code || inv.sku || inv.id;
+                          const selectedProd = (Array.isArray(item.selectedProducts) ? item.selectedProducts : []).find(
+                            (p) => String(p.code).toLowerCase().trim() === String(codeVal).toLowerCase().trim()
+                          );
+                          const isSelected = Boolean(selectedProd);
+                          const imgSrc = resolveItemImageUrl(inv.photoUrl || inv.img);
+                          const specs = inv.specifications;
+                          const specEntries = Array.isArray(specs)
+                            ? specs
+                                .map((s) => ({ k: s?.key || s?.label || s?.name || "", v: s?.value ?? "" }))
+                                .filter((s) => s.k && String(s.v).trim() !== "")
+                            : specs && typeof specs === "object"
+                              ? Object.entries(specs)
+                                  .filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== "")
+                                  .map(([k, v]) => ({ k, v }))
+                              : [];
 
-                      <div className="rounded-xl border border-border/80 bg-background/80 overflow-hidden divide-y divide-border/60 shadow-xs">
-                        {item.selectedProducts.map((prod, pIdx) => (
-                          <div
-                            key={prod.code || pIdx}
-                            className="p-3 flex flex-wrap items-center justify-between gap-3 hover:bg-muted/30 transition-colors"
-                          >
-                            {/* Product Info */}
-                            <div className="flex items-center gap-2.5 min-w-[180px] flex-1">
-                              <span className="h-6 w-6 rounded-md bg-primary/10 text-primary font-bold text-xs flex items-center justify-center shrink-0">
-                                {pIdx + 1}
-                              </span>
-                              <div className="min-w-0">
-                                <div className="text-xs font-semibold text-foreground truncate">
-                                  {prod.name || prod.code}
-                                </div>
-                                <div className="text-[11px] font-mono text-muted-foreground flex items-center gap-2">
-                                  <span>ID: {prod.code}</span>
-                                  {prod.stockQuantity !== undefined && (
-                                    <span className="text-emerald-600 dark:text-emerald-400 font-medium font-sans">
-                                      • In Stock: {prod.stockQuantity} {prod.unit || "units"}
-                                    </span>
+                          const toggleSelect = () => {
+                            const visibleCodes = displayedForThisItem.map((x) => x.code || x.sku || x.id);
+                            const currentVisibleSelected = (Array.isArray(item.selectedProducts) ? item.selectedProducts : [])
+                              .map((p) => p.code)
+                              .filter((c) => visibleCodes.some((vc) => String(vc).toLowerCase().trim() === String(c).toLowerCase().trim()));
+                            const nextVals = isSelected
+                              ? currentVisibleSelected.filter((c) => String(c).toLowerCase().trim() !== String(codeVal).toLowerCase().trim())
+                              : [...currentVisibleSelected, codeVal];
+                            handleCardProductMultiSelect(item.id, nextVals, visibleCodes);
+                          };
+
+                          return (
+                            <div
+                              key={codeVal}
+                              className={`min-w-[210px] max-w-[230px] shrink-0 snap-start rounded-2xl border p-3 flex flex-col justify-between gap-2.5 transition-all ${
+                                isSelected
+                                  ? "border-primary bg-primary/[0.03] shadow-sm ring-1 ring-primary/20"
+                                  : "border-border bg-card hover:border-primary/40 hover:shadow-xs"
+                              }`}
+                            >
+                              {/* Top: Image + Stock Badge */}
+                              <div>
+                                <div
+                                  onClick={() => imgSrc && setPreviewImage({ src: imgSrc, title: inv.name || codeVal })}
+                                  className={`relative h-36 w-full rounded-xl bg-muted/40 border border-border/60 flex items-center justify-center overflow-hidden mb-2.5 ${imgSrc ? "cursor-zoom-in hover:opacity-90 transition-opacity" : ""}`}
+                                  title={imgSrc ? "Click to view full image" : undefined}
+                                >
+                                  {imgSrc ? (
+                                    <img
+                                      src={imgSrc}
+                                      alt={inv.name || codeVal}
+                                      className="h-full w-full object-contain"
+                                    />
+                                  ) : (
+                                    <Package className="h-8 w-8 text-muted-foreground/40" />
                                   )}
                                 </div>
-                              </div>
-                            </div>
 
-                            {/* Quantity Controls & Unit */}
-                            <div className="flex items-center gap-3 shrink-0">
-                              <div className="flex items-center gap-1.5 bg-muted/60 p-1 rounded-lg border border-border">
-                                <span className="text-[10px] uppercase font-bold text-muted-foreground px-1">
-                                  Qty:
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleCardProductQuantityChange(
-                                      item.id,
-                                      prod.code,
-                                      Math.max(1, (prod.quantity || 1) - 1)
-                                    )
-                                  }
-                                  className="h-6 w-6 rounded bg-background border border-border flex items-center justify-center text-foreground hover:bg-muted font-bold text-xs shadow-2xs active:scale-95 transition-all"
-                                  title="Decrease quantity"
-                                >
-                                  -
-                                </button>
-                                <input
-                                  type="number"
-                                  min="1"
-                                  max="500"
-                                  value={prod.quantity || 1}
-                                  onChange={(e) => {
-                                    const val = Math.max(1, parseInt(e.target.value) || 1);
-                                    handleCardProductQuantityChange(item.id, prod.code, val);
-                                  }}
-                                  className="w-12 h-6 text-center text-xs font-bold bg-background border border-border rounded text-foreground focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleCardProductQuantityChange(
-                                      item.id,
-                                      prod.code,
-                                      (prod.quantity || 1) + 1
-                                    )
-                                  }
-                                  className="h-6 w-6 rounded bg-background border border-border flex items-center justify-center text-foreground hover:bg-muted font-bold text-xs shadow-2xs active:scale-95 transition-all"
-                                  title="Increase quantity"
-                                >
-                                  +
-                                </button>
+                                {/* Product Name & Code */}
+                                <div className="space-y-1">
+                                  <div className="flex items-baseline justify-between gap-1.5">
+                                    <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground shrink-0">
+                                      Product Name
+                                    </span>
+                                    <span className="text-xs font-bold text-foreground truncate text-right" title={inv.name || codeVal}>
+                                      {inv.name || codeVal}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-baseline justify-between gap-1.5">
+                                    <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground shrink-0">
+                                      Code
+                                    </span>
+                                    <span className="text-[11px] font-mono text-foreground truncate text-right">
+                                      {codeVal}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                {/* Technical Specifications */}
+                                {specEntries.length > 0 && (
+                                  <div className="mt-2 pt-2 border-t border-border/60">
+                                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+                                      Technical Specification
+                                    </p>
+                                    <div className="flex flex-wrap gap-1">
+                                      {specEntries.map((sp, sIdx) => (
+                                        <span
+                                          key={sIdx}
+                                          className="inline-flex items-center gap-1 rounded-md bg-muted/70 border border-border/60 px-1.5 py-0.5 text-[10px] text-foreground"
+                                        >
+                                          <span className="font-semibold text-muted-foreground">{sp.k}:</span>
+                                          <span>{String(sp.v)}</span>
+                                        </span>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
                               </div>
 
-                              <span className="text-xs font-medium text-muted-foreground min-w-[32px]">
-                                {prod.unit || "Nos"}
-                              </span>
-
-                              {/* Remove product button */}
-                              <button
-                                type="button"
-                                onClick={() => handleCardRemoveProduct(item.id, prod.code)}
-                                className="h-7 w-7 rounded-lg text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 flex items-center justify-center transition-colors"
-                                title="Remove this product"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
+                              {/* Bottom: Add / Quantity Stepper */}
+                              <div className="pt-1">
+                                {isSelected ? (
+                                  <div className="w-full inline-flex items-center justify-between rounded-xl bg-primary/10 border border-primary/30 px-2 py-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const curQty = selectedProd?.quantity || 1;
+                                        if (curQty <= 1) {
+                                          toggleSelect();
+                                        } else {
+                                          handleCardProductQuantityChange(item.id, codeVal, curQty - 1);
+                                        }
+                                      }}
+                                      className="h-6 w-7 rounded-lg bg-background text-primary font-bold text-sm flex items-center justify-center hover:bg-primary hover:text-primary-foreground transition-colors shadow-2xs"
+                                      title="Decrease quantity"
+                                    >
+                                      -
+                                    </button>
+                                    <div className="flex items-center gap-1">
+                                      <input
+                                        type="number"
+                                        min="1"
+                                        max="500"
+                                        value={selectedProd?.quantity ?? ""}
+                                        onChange={(e) => {
+                                          const raw = e.target.value;
+                                          if (raw === "") {
+                                            handleCardProductQuantityChange(item.id, codeVal, "");
+                                          } else {
+                                            const val = parseInt(raw, 10);
+                                            if (!Number.isNaN(val)) {
+                                              handleCardProductQuantityChange(item.id, codeVal, Math.min(500, Math.max(0, val)));
+                                            }
+                                          }
+                                        }}
+                                        onBlur={(e) => {
+                                          const val = parseInt(e.target.value, 10);
+                                          if (!val || val < 1) {
+                                            handleCardProductQuantityChange(item.id, codeVal, 1);
+                                          }
+                                        }}
+                                        className="w-12 h-6 text-center text-xs font-bold text-primary bg-background border border-primary/30 rounded-md focus:outline-none focus:ring-1 focus:ring-primary [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                      />
+                                      <span className="text-[11px] font-semibold text-primary">
+                                        {inv.unit || "Nos"}
+                                      </span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleCardProductQuantityChange(item.id, codeVal, (selectedProd?.quantity || 1) + 1)
+                                      }
+                                      className="h-6 w-7 rounded-lg bg-background text-primary font-bold text-sm flex items-center justify-center hover:bg-primary hover:text-primary-foreground transition-colors shadow-2xs"
+                                      title="Increase quantity"
+                                    >
+                                      +
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={toggleSelect}
+                                    className="w-full py-1.5 rounded-xl text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-2xs active:scale-[0.98]"
+                                  >
+                                    + Add to Request
+                                  </button>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   )}
+
 
                   {/* Fallback Single Item Name & Single Item Qty when custom or return item */}
                   {(!item.selectedProducts || item.selectedProducts.length === 0) && (
@@ -2321,22 +2320,6 @@ export default function RequestToolsInventory() {
                       </div>
                     </>
                   )}
-
-                  {/* Product Stock Badge Preview */}
-                  {selectedDetails && (
-                    <div className="md:col-span-2 p-3 rounded-xl bg-background border border-border/80 flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-2">
-                        <Tag className="h-4 w-4 text-primary" />
-                        <span className="font-semibold text-foreground">{selectedDetails.name}</span>
-                        <span className="font-mono text-muted-foreground">({selectedDetails.code || selectedDetails.sku})</span>
-                      </div>
-                      {selectedDetails.stockQuantity !== undefined && (
-                        <span className="font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-lg border border-emerald-500/20">
-                          Available: {selectedDetails.stockQuantity} {selectedDetails.unit || "units"}
-                        </span>
-                      )}
-                    </div>
-                  )}
                 </div>
               </div>
             );
@@ -2366,9 +2349,8 @@ export default function RequestToolsInventory() {
               onChange={(e) => handleBaseChange("urgency", e.target.value)}
               className="w-full rounded-xl border border-border bg-background px-4 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 shadow-sm"
             >
-              <option value="Normal">Normal (Standard Processing)</option>
-              <option value="Urgent">Urgent (Needed within 24 Hours)</option>
-              <option value="Emergency">Emergency / Immediate Site Work</option>
+              <option value="Normal">Normal</option>
+              <option value="Emergency">Emergency</option>
             </select>
           </div>
 
@@ -2464,6 +2446,35 @@ export default function RequestToolsInventory() {
           </div>
         </div>
       </form>
+      {previewImage && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          onClick={() => setPreviewImage(null)}
+        >
+          <div
+            className="relative max-w-2xl w-full rounded-2xl bg-card border border-border p-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-2 mb-2 border-b border-border">
+              <span className="text-sm font-bold text-foreground truncate">{previewImage.title}</span>
+              <button
+                type="button"
+                onClick={() => setPreviewImage(null)}
+                className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex items-center justify-center max-h-[75vh] overflow-hidden rounded-xl bg-muted/30">
+              <img
+                src={previewImage.src}
+                alt={previewImage.title}
+                className="max-h-[75vh] w-auto object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

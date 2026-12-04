@@ -1186,23 +1186,32 @@ export const sendShortageAlertEmail = async ({
       )
       .join("");
 
-const hasLogo = fs.existsSync(logoPath);
-    const pdfBuffer = await buildShortagePdfBuffer({
-      title: "Emergency Item Shortage Alert",
-      subtitle: `Requested By: ${requestedBy || "Employee"}  |  Urgency: ${urgency || "Emergency"}  |  Request: #${String(requestId || "").slice(0, 8)}`,
-      rows: items,
-    });
+    const hasLogo = fs.existsSync(logoPath);
+    let pdfBuffer = null;
+    try {
+      pdfBuffer = await buildShortagePdfBuffer({
+        title: "Emergency Item Shortage Alert",
+        subtitle: `Requested By: ${requestedBy || "Employee"}  |  Urgency: ${urgency || "Urgent"}  |  Request: #${String(requestId || "").slice(0, 8)}`,
+        rows: items,
+      });
+    } catch (pdfErr) {
+      console.warn("⚠️ [Email] Shortage PDF generation skipped:", pdfErr.message);
+    }
 
     const info = await transporter.sendMail({
       from: process.env.EMAIL_USER,
       to: toEmails.join(", "),
-      subject: `[${String(urgency || "EMERGENCY").toUpperCase()}] Item Shortage Alert — Request #${String(requestId || "").slice(0, 8)}`,
+      subject: `[${String(urgency || "URGENT").toUpperCase()}] Item Shortage Alert — Request #${String(requestId || "").slice(0, 8)}`,
       attachments: [
-        {
-          filename: `shortage-alert-${String(requestId || "report").slice(0, 8)}.pdf`,
-          content: pdfBuffer,
-          contentType: "application/pdf",
-        },
+        ...(pdfBuffer
+          ? [
+              {
+                filename: `shortage-alert-${String(requestId || "report").slice(0, 8)}.pdf`,
+                content: pdfBuffer,
+                contentType: "application/pdf",
+              },
+            ]
+          : []),
         ...(hasLogo ? [{ filename: "techwareLogo.png", path: logoPath, cid: "techwareLogo" }] : []),
       ],
       html: `

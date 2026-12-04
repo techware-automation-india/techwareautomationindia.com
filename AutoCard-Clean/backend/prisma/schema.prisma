@@ -888,3 +888,15 @@ model PushSubscription {
 
   @@map("push_subscriptions")
 }
+
+model InventoryAlertSetting {
+  id                  String   @id @default("default")
+  adminEmails         Json
+  employeeEmails      Json
+  notifyOutOfStock    Boolean  @default(true)
+  notifyLowStock      Boolean  @default(true)
+  notifyShortageOrder Boolean  @default(true)
+  updatedAt           DateTime @updatedAt
+
+  @@map("inventory_alert_settings")
+}

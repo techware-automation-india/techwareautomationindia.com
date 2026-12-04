@@ -3020,7 +3020,7 @@ const Approvals = () => {
                         Leave Days
                       </p>
                       <p className="mt-1 text-sm font-semibold text-foreground">
-                        {reasonModal.totalDays != null ? `${reasonModal.totalDays} day(s)` : "—"}
+                        {reasonModal.totalDays != null ? `${reasonModal.totalDays} ${Number(reasonModal.totalDays) === 1 ? "day" : "days"}` : "—"}
                       </p>
                     </div>
                   </div>

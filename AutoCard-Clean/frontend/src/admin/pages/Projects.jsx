@@ -50,6 +50,7 @@ export const ProjectModal = ({ project, onClose, onSave }) => {
       setFormData({
         name: project.name || "",
         code: project.code || "",
+        machineNumber: project.machineNumber || "",
         description: project.description || "",
         status: project.status || "PLANNING",
         priority: project.priority || "MEDIUM",
@@ -63,6 +64,7 @@ export const ProjectModal = ({ project, onClose, onSave }) => {
       setFormData({
         name: "",
         code: "",
+        machineNumber: "",
         description: "",
         status: "PLANNING",
         priority: "MEDIUM",
@@ -221,6 +223,20 @@ export const ProjectModal = ({ project, onClose, onSave }) => {
                   placeholder="e.g., PROJ-001"
                   className="w-full px-4 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/30 font-mono"
                   required
+                />
+              </div>
+
+              {/* Machine Number */}
+              <div>
+                <label className="block text-sm font-medium mb-2">
+                  Machine Number
+                </label>
+                <input
+                  type="text"
+                  value={formData.machineNumber}
+                  onChange={(e) => handleChange("machineNumber", e.target.value)}
+                  placeholder="e.g., MC-101"
+                  className="w-full px-4 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/30 font-mono"
                 />
               </div>
 
@@ -661,6 +677,11 @@ const Projects = () => {
                             {project.code}
                           </span>
                         )}
+                        {project.machineNumber && (
+                          <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold px-2.5 py-0.5 rounded-lg bg-secondary border border-border text-foreground">
+                            M/C: {project.machineNumber}
+                          </span>
+                        )}
                         <select
                           value={project.status}
                           onClick={(e) => {
@@ -829,6 +850,11 @@ const Projects = () => {
                             {project.code && (
                               <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-secondary border border-border text-foreground">
                                 {project.code}
+                              </span>
+                            )}
+                            {project.machineNumber && (
+                              <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-primary/10 border border-primary/20 text-primary">
+                                M/C: {project.machineNumber}
                               </span>
                             )}
                             <span className="font-bold text-foreground hover:text-primary transition-colors text-sm">

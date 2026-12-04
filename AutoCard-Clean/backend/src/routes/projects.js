@@ -125,6 +125,7 @@ function formatProject(p) {
 const createProjectSchema = z.object({
   name: z.string().min(3, "Project name must be at least 3 characters.").max(200),
   code: z.string().min(2, "Project code must be at least 2 characters.").max(50),
+  machineNumber: z.string().max(100).optional().nullable().transform(val => (val === "" ? null : val)),
   description: z.string().optional().nullable(),
   status: z.enum(["PLANNING", "IN_PROGRESS", "ON_HOLD", "COMPLETED", "CANCELLED"]).default("PLANNING"),
   priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]).default("MEDIUM"),
@@ -733,6 +734,7 @@ router.post("/", checkRolePermission(["projects", "overview"]), async (req, res)
       data: {
         name: projectData.name,
         code: projectData.code,
+        machineNumber: projectData.machineNumber || null,
         description: projectData.description || null,
         status: projectData.status,
         priority: projectData.priority,
@@ -885,6 +887,7 @@ async function handleUpdateProject(req, res) {
       data: {
         ...(updateData.name !== undefined && { name: updateData.name }),
         ...(updateData.code !== undefined && { code: updateData.code }),
+        ...(updateData.machineNumber !== undefined && { machineNumber: updateData.machineNumber }),
         ...(updateData.description !== undefined && { description: updateData.description }),
         ...(updateData.status !== undefined && { status: updateData.status }),
         ...(updateData.priority !== undefined && { priority: updateData.priority }),

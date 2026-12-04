@@ -423,15 +423,15 @@ const getTargetShift = async (profile, date = new Date()) => {
     if (assignedShift) return assignedShift;
   }
 
-  // 3. Match shift dynamically according to check-in / current time
-  const timeMatchedShift = await getShiftMatchingTime(date);
-  if (timeMatchedShift) return timeMatchedShift;
-
-  // 4. System Default shift
+  // 3. System Default shift
   const defaultShift = await prisma.shift.findFirst({
     where: { isDefault: true, isActive: true },
   });
   if (defaultShift) return defaultShift;
+
+  // 4. Match shift dynamically according to check-in / current time
+  const timeMatchedShift = await getShiftMatchingTime(date);
+  if (timeMatchedShift) return timeMatchedShift;
 
   // 5. Any active shift fallback
   const fallbackShift = await prisma.shift.findFirst({

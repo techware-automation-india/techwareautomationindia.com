@@ -179,6 +179,11 @@ const ProjectDetails = () => {
                     {project.code}
                   </span>
                 )}
+                {project.machineNumber && (
+                  <span className="inline-flex items-center gap-1 font-mono text-xs font-bold px-2.5 py-0.5 rounded-lg bg-secondary border border-border text-foreground">
+                    M/C: {project.machineNumber}
+                  </span>
+                )}
                 <select
                   value={project.status}
                   onChange={async (e) => {

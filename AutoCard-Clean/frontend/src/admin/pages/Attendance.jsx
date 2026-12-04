@@ -49,32 +49,38 @@ const statusMeta = {
   PRESENT: {
     label: "Present",
     dot: "bg-emerald-500",
+    badge: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300",
     cell: "bg-emerald-500/10 dark:bg-emerald-500/20 border-emerald-200 dark:border-emerald-800/40 text-emerald-700 dark:text-emerald-300",
   },
   SHORT_DAY: {
     label: "Short Day",
     description: "Worked hours less than standard 8 hours",
     dot: "bg-amber-500",
+    badge: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
     cell: "bg-amber-500/10 dark:bg-amber-500/20 border-amber-300 dark:border-amber-700/50 text-amber-700 dark:text-amber-300",
   },
   ABSENT: {
     label: "Absent",
     dot: "bg-rose-500",
+    badge: "bg-rose-100 text-rose-800 dark:bg-rose-900/30 dark:text-rose-300",
     cell: "bg-rose-500/10 dark:bg-rose-500/20 border-rose-200 dark:border-rose-800/40 text-rose-700 dark:text-rose-300",
   },
   ON_LEAVE: {
     label: "On Leave",
     dot: "bg-violet-500",
+    badge: "bg-violet-100 text-violet-800 dark:bg-violet-900/30 dark:text-violet-300",
     cell: "bg-violet-500/10 dark:bg-violet-500/20 border-violet-200 dark:border-violet-800/40 text-violet-700 dark:text-violet-300",
   },
   HOLIDAY: {
     label: "Holiday",
     dot: "bg-blue-500",
+    badge: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300",
     cell: "bg-blue-500/10 dark:bg-blue-500/20 border-blue-200 dark:border-blue-800/40 text-blue-700 dark:text-blue-300",
   },
   PENDING_APPROVAL: {
     label: "Awaiting Approval",
     dot: "bg-amber-500",
+    badge: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
     cell: "bg-amber-500/10 dark:bg-amber-500/20 border-amber-200 dark:border-amber-800/40 text-amber-700 dark:text-amber-300",
   },
 };
@@ -5342,7 +5348,7 @@ const getRequestTypeInfo = (request, attendanceRecord) => {
                           <th className="px-4 py-3 font-semibold">Working Hours</th>
                           <th className="px-4 py-3 font-semibold">OT</th>
                           <th className="px-4 py-3 font-semibold">Status</th>
-                          <th className="px-4 py-3 font-semibold">Reason</th>
+                          <th className="px-4 py-3 font-semibold">Reason / Location</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border">
@@ -5366,10 +5372,10 @@ const getRequestTypeInfo = (request, attendanceRecord) => {
                                   </span>
                                 ) : "—"}
                               </td>
-                              <td className="px-4 py-3 font-mono text-xs text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                              <td className="px-4 py-3 font-mono text-sm font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                                 {rec.checkIn ? fmtTime(rec.checkIn) : "—"}
                               </td>
-                              <td className="px-4 py-3 font-mono text-xs text-rose-700 dark:text-rose-400 whitespace-nowrap">
+                              <td className="px-4 py-3 font-mono text-sm font-semibold text-rose-700 dark:text-rose-400 whitespace-nowrap">
                                 {rec.checkOut ? fmtTime(rec.checkOut) : "—"}
                               </td>
                               <td className="px-4 py-3 font-medium whitespace-nowrap">
@@ -5399,10 +5405,16 @@ const getRequestTypeInfo = (request, attendanceRecord) => {
                                     View Reason
                                   </button>
                                 ) : (rec.checkInAddress || rec.checkOutAddress || rec.note) ? (
-                                  <span className="text-xs text-muted-foreground">
+                                  <span className="text-sm font-semibold text-foreground">
                                     {rec.checkInAddress && rec.checkOutAddress && rec.checkInAddress !== rec.checkOutAddress
                                       ? `${rec.checkInAddress} / ${rec.checkOutAddress}`
-                                      : rec.checkInAddress || rec.checkOutAddress || rec.note}
+                                      : rec.checkInAddress ||
+                                        rec.checkOutAddress ||
+                                        String(rec.note || "")
+                                          .replace(/\bCheckin:\s*/gi, "")
+                                          .replace(/\bCheckout:\s*/gi, "")
+                                          .replace(/\s*;\s*/g, " / ")
+                                          .trim()}
                                   </span>
                                 ) : "—"}
                               </td>

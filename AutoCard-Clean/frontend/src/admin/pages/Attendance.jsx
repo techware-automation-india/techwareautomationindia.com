@@ -5390,7 +5390,7 @@ const getRequestTypeInfo = (request, attendanceRecord) => {
                               <td className="px-4 py-3 whitespace-nowrap">
                                 {rec.status === "HOLIDAY" ? (
                                   <span className="text-xs text-muted-foreground">{rec.note || "Holiday"}</span>
-                                ) : rec.note && String(rec.note).trim() ? (
+                                ) : hasSubmittedReason(rec.note) ? (
                                   <button
                                     type="button"
                                     onClick={() => openAttendanceReason(rec, data?.employee?.fullName, data?.employee?.id)}
@@ -5398,6 +5398,12 @@ const getRequestTypeInfo = (request, attendanceRecord) => {
                                   >
                                     View Reason
                                   </button>
+                                ) : (rec.checkInAddress || rec.checkOutAddress || rec.note) ? (
+                                  <span className="text-xs text-muted-foreground">
+                                    {rec.checkInAddress && rec.checkOutAddress && rec.checkInAddress !== rec.checkOutAddress
+                                      ? `${rec.checkInAddress} / ${rec.checkOutAddress}`
+                                      : rec.checkInAddress || rec.checkOutAddress || rec.note}
+                                  </span>
                                 ) : "—"}
                               </td>
                             </tr>

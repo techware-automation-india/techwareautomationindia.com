@@ -1761,8 +1761,10 @@ router.post("/manual-correction", requireAuth, async (req, res) => {
 
     if (finalCheckIn && finalCheckOut) {
       const isHolOrSun = await isHolidayOrSundayDate(selectedDate);
+      const targetShift = existing?.shift || (await getTargetShift(profile, selectedDate));
+      const shiftHours = getShiftDurationHours(targetShift);
       updates.workedHours = calculateWorkedHours(finalCheckIn, finalCheckOut);
-      updates.overtimeHours = calculateOvertimeHours(updates.workedHours, isHolOrSun);
+      updates.overtimeHours = calculateOvertimeHours(updates.workedHours, isHolOrSun, shiftHours);
     } else {
       updates.workedHours = null;
       updates.overtimeHours = null;
@@ -2956,7 +2958,9 @@ router.post("/checkout", requireAuth, checkRolePermission(["mark-attendance", "a
 
     const workedHours = calculateWorkedHours(record.checkIn, employeeCheckOutDate);
     const isHolOrSun = await isHolidayOrSundayDate(today);
-    const overtimeHours = calculateOvertimeHours(workedHours, isHolOrSun);
+    const targetShift = record.shift || (await getTargetShift(profile, today));
+    const shiftHours = getShiftDurationHours(targetShift);
+    const overtimeHours = calculateOvertimeHours(workedHours, isHolOrSun, shiftHours);
 
     const isOutside = !!comparisonLocation && distance > allowedRadius;
 

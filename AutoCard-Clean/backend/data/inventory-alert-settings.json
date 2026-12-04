@@ -1,8 +1,6 @@
 {
   "adminEmails": [],
-  "employeeEmails": [
-    "info.techwaremarket@gmail.com"
-  ],
+  "employeeEmails": [],
   "notifyOutOfStock": true,
   "notifyLowStock": true,
   "notifyShortageOrder": true

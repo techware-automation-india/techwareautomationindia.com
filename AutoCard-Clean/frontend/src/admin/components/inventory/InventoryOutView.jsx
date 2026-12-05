@@ -124,6 +124,8 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
   const [items, setItems] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [showLogs, setShowLogs] = useState(false);
+  const [issueCart, setIssueCart] = useState([]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [tableRoot1Filter, setTableRoot1Filter] = useState("ALL");
@@ -249,10 +251,6 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.itemName || !form.itemName.trim()) {
-      toast.error("Item name is required.");
-      return;
-    }
     if (!form.issuedToPerson || !form.issuedToPerson.trim()) {
       toast.error("Recipient person name is required.");
       return;
@@ -261,25 +259,38 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
       toast.error("Company or project name is required.");
       return;
     }
-    if (!form.quantity || Number(form.quantity) < 1) {
-      toast.error("Quantity must be at least 1.");
+    const itemsToIssue =
+      issueCart.length > 0
+        ? issueCart
+        : form.itemName && form.itemName.trim()
+        ? [{ inventoryItemId: form.inventoryItemId || null, itemName: form.itemName.trim(), quantity: Number(form.quantity || 1) }]
+        : [];
+    if (itemsToIssue.length === 0) {
+      toast.error("Please add at least one item to issue.");
       return;
     }
 
     setSubmitting(true);
     try {
-      await apiPost("/inventory/issues", {
-        inventoryItemId: form.inventoryItemId || null,
-        itemName: form.itemName.trim(),
-        issuedToPerson: form.issuedToPerson.trim(),
-        issuedToCompany: form.issuedToCompany.trim(),
-        quantity: Number(form.quantity),
-        issueDate: form.issueDate || new Date().toISOString().slice(0, 10),
-        status: form.status || "ISSUED",
-        notes: form.notes || null,
-      });
-      toast.success("Material issued successfully!");
+      for (const cartItem of itemsToIssue) {
+        await apiPost("/inventory/issues", {
+          inventoryItemId: cartItem.inventoryItemId || null,
+          itemName: cartItem.itemName,
+          issuedToPerson: form.issuedToPerson.trim(),
+          issuedToCompany: form.issuedToCompany.trim(),
+          quantity: Number(cartItem.quantity || 1),
+          issueDate: form.issueDate || new Date().toISOString().slice(0, 10),
+          status: form.status || "ISSUED",
+          notes: form.notes || null,
+        });
+      }
+      toast.success(
+        itemsToIssue.length > 1
+          ? `${itemsToIssue.length} materials issued successfully!`
+          : "Material issued successfully!"
+      );
       setIsModalOpen(false);
+      setIssueCart([]);
       setForm({
         level1Id: "ALL",
         level2Id: "ALL",
@@ -699,8 +710,14 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
           <table class="header-table">
             <tr>
               <td style="vertical-align: middle;">
-                <h1 class="report-title">TECHWARE AUTOMATION INDIA</h1>
-                <p class="report-sub">Material Outward Register & Dispatches (Sub-module 2: Inventory Out)</p>
+                <div style="display: flex; align-items: center; gap: 12px;">
+                  <img src="${window.location.origin}/techwareLogo.svg" alt="Techware Logo" style="height: 44px; width: 44px; object-fit: contain;" />
+                  <div>
+                    <h1 class="report-title">TECHWARE AUTOMATION INDIA</h1>
+                    <p class="report-sub">Material Outward / Dispatch Bill (Inventory Out)</p>
+                    <p class="report-sub">Email: info@techwareautomationindia.com</p>
+                  </div>
+                </div>
               </td>
               <td style="text-align: right; vertical-align: middle; font-size: 11px; color: #64748b;">
                 <strong>Generated On:</strong> ${new Date().toLocaleDateString("en-IN")} ${new Date().toLocaleTimeString("en-IN")}<br/>
@@ -842,428 +859,25 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
             <span>Export PDF</span>
           </button>
 
-          {/* Issue Material / Stock Out Button */}
-          {canCreate && (
-            <button
-              type="button"
-              onClick={() => setIsModalOpen(true)}
-              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 rounded-xl bg-amber-600 hover:bg-amber-700 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm hover:shadow transition-all cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="h-4 w-4 shrink-0" />
-              <span>Issue Material</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setShowLogs((prev) => !prev)}
+            className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-semibold shadow-sm hover:shadow transition-all cursor-pointer whitespace-nowrap ${
+              showLogs
+                ? "bg-amber-600 hover:bg-amber-700 text-white"
+                : "bg-secondary hover:bg-secondary/80 text-foreground border border-border"
+            }`}
+          >
+            <FileText className="h-4 w-4 shrink-0" />
+            <span>{showLogs ? "Hide Logs" : "Logs"}</span>
+          </button>
         </div>
       </div>
 
-      {/* ─── Modern Key Stat Metric Cards ─── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Total Quantity Out */}
-        <div className="p-4.5 rounded-2xl border border-border/80 bg-background hover:bg-card card-shadow transition-all flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 flex items-center justify-center shrink-0">
-            <Boxes className="h-5.5 w-5.5" />
-          </div>
-          <div className="min-w-0">
-            <span className="text-[11px] text-muted-foreground font-semibold uppercase tracking-wider block truncate">
-              Total Qty Out
-            </span>
-            <span className="text-xl sm:text-2xl font-bold text-foreground">
-              {totalQuantityOut} <span className="text-xs font-normal text-muted-foreground">Units</span>
-            </span>
-          </div>
-        </div>
+      {/* Stat cards, filter bar, and outward table removed per request */}
 
-        {/* Active Issued */}
-        <div className="p-4.5 rounded-2xl border border-border/80 bg-background hover:bg-card card-shadow transition-all flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex items-center justify-center shrink-0">
-            <Clock className="h-5.5 w-5.5" />
-          </div>
-          <div className="min-w-0">
-            <span className="text-[11px] text-muted-foreground font-semibold uppercase tracking-wider block truncate">
-              Active Outward
-            </span>
-            <span className="text-xl sm:text-2xl font-bold text-amber-600 dark:text-amber-400">
-              {activeIssuedCount} <span className="text-xs font-normal text-muted-foreground">Issued</span>
-            </span>
-          </div>
-        </div>
-
-        {/* Restocked / Returned */}
-        <div className="p-4.5 rounded-2xl border border-border/80 bg-background hover:bg-card card-shadow transition-all flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center justify-center shrink-0">
-            <CheckCircle2 className="h-5.5 w-5.5" />
-          </div>
-          <div className="min-w-0">
-            <span className="text-[11px] text-muted-foreground font-semibold uppercase tracking-wider block truncate">
-              Returned &amp; Restocked
-            </span>
-            <span className="text-xl sm:text-2xl font-bold text-emerald-600 dark:text-emerald-400">
-              {returnedCount} <span className="text-xs font-normal text-muted-foreground">Units</span>
-            </span>
-          </div>
-        </div>
-
-        {/* Consumed / Used */}
-        <div className="p-4.5 rounded-2xl border border-border/80 bg-background hover:bg-card card-shadow transition-all flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex items-center justify-center shrink-0">
-            <PackageMinus className="h-5.5 w-5.5" />
-          </div>
-          <div className="min-w-0">
-            <span className="text-[11px] text-muted-foreground font-semibold uppercase tracking-wider block truncate">
-              Consumed / Scrapped
-            </span>
-            <span className="text-xl sm:text-2xl font-bold text-indigo-600 dark:text-indigo-400">
-              {consumedCount} <span className="text-xs font-normal text-muted-foreground">Units</span>
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* ─── Search & Status Filter Bar + Hierarchy Root Filters ─── */}
-      <div className="space-y-3 bg-background p-4 rounded-2xl border border-border card-shadow">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="relative flex-1 min-w-[260px]">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <input
-              type="text"
-              placeholder="Search by item name, Root 1-4, person, or project..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 bg-secondary/35 border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 placeholder:text-muted-foreground"
-            />
-          </div>
-
-          <div className="flex items-center gap-1.5 overflow-x-auto w-full md:w-auto pb-1 md:pb-0 scrollbar-none">
-            <span className="text-xs font-semibold text-muted-foreground flex items-center gap-1 mr-1">
-              <Filter className="h-3.5 w-3.5" />
-              <span>Status:</span>
-            </span>
-            {["ALL", "ISSUED", "RETURNED", "CONSUMED", "DAMAGED"].map((status) => (
-              <button
-                key={status}
-                type="button"
-                onClick={() => setStatusFilter(status)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
-                  statusFilter === status
-                    ? "bg-primary text-white shadow-xs"
-                    : "bg-secondary/40 border border-border text-muted-foreground hover:bg-secondary hover:text-foreground"
-                }`}
-              >
-                {status}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Root 1, 2, 3, 4 Filter Row for the Outward Log Table */}
-        <div className="pt-2 border-t border-border/60 flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-1 text-xs font-semibold text-muted-foreground mr-1">
-            <Folder className="h-3.5 w-3.5 text-primary" />
-            <span>Hierarchy Filter:</span>
-          </div>
-
-          {/* Root 1 */}
-          <select
-            value={tableRoot1Filter}
-            onChange={(e) => {
-              setTableRoot1Filter(e.target.value);
-              setTableRoot2Filter("ALL");
-              setTableRoot3Filter("ALL");
-              setTableRoot4Filter("ALL");
-            }}
-            className="px-2.5 py-1.5 bg-secondary/35 border border-border rounded-lg text-xs font-medium focus:ring-2 focus:ring-primary/20 text-foreground"
-          >
-            <option value="ALL">All Root 1</option>
-            {tableL1Options.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-
-          {/* Root 2 */}
-          <select
-            value={tableRoot2Filter}
-            onChange={(e) => {
-              setTableRoot2Filter(e.target.value);
-              setTableRoot3Filter("ALL");
-              setTableRoot4Filter("ALL");
-            }}
-            disabled={tableRoot1Filter === "ALL" || tableL2Options.length === 0}
-            className="px-2.5 py-1.5 bg-secondary/35 border border-border rounded-lg text-xs font-medium focus:ring-2 focus:ring-primary/20 text-foreground disabled:opacity-50"
-          >
-            <option value="ALL">
-              {tableRoot1Filter === "ALL" ? "Root 2 (Select Root 1)" : tableL2Options.length === 0 ? "No Sub-folders" : "All Root 2"}
-            </option>
-            {tableL2Options.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-
-          {/* Root 3 */}
-          <select
-            value={tableRoot3Filter}
-            onChange={(e) => {
-              setTableRoot3Filter(e.target.value);
-              setTableRoot4Filter("ALL");
-            }}
-            disabled={tableRoot2Filter === "ALL" || tableL3Options.length === 0}
-            className="px-2.5 py-1.5 bg-secondary/35 border border-border rounded-lg text-xs font-medium focus:ring-2 focus:ring-primary/20 text-foreground disabled:opacity-50"
-          >
-            <option value="ALL">
-              {tableRoot2Filter === "ALL" ? "Root 3 (Select Root 2)" : tableL3Options.length === 0 ? "No Sub-folders" : "All Root 3"}
-            </option>
-            {tableL3Options.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-
-          {/* Root 4 */}
-          <select
-            value={tableRoot4Filter}
-            onChange={(e) => setTableRoot4Filter(e.target.value)}
-            disabled={tableRoot3Filter === "ALL" || tableL4Options.length === 0}
-            className="px-2.5 py-1.5 bg-secondary/35 border border-border rounded-lg text-xs font-medium focus:ring-2 focus:ring-primary/20 text-foreground disabled:opacity-50"
-          >
-            <option value="ALL">
-              {tableRoot3Filter === "ALL" ? "Root 4 (Select Root 3)" : tableL4Options.length === 0 ? "No Sub-folders" : "All Root 4"}
-            </option>
-            {tableL4Options.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-
-          {(tableRoot1Filter !== "ALL" || tableRoot2Filter !== "ALL" || tableRoot3Filter !== "ALL" || tableRoot4Filter !== "ALL") && (
-            <button
-              type="button"
-              onClick={() => {
-                setTableRoot1Filter("ALL");
-                setTableRoot2Filter("ALL");
-                setTableRoot3Filter("ALL");
-                setTableRoot4Filter("ALL");
-              }}
-              className="text-xs text-rose-500 hover:text-rose-700 font-semibold cursor-pointer ml-1"
-            >
-              Reset Filters
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* ─── Redesigned Outward Table with Root 1, 2, 3, 4 Hierarchy ─── */}
-      <div className="rounded-2xl border border-border bg-background card-shadow overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-border bg-secondary/35 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-                <th className="p-3.5 pl-4 text-center w-12">S.No</th>
-                <th className="p-3.5">Hierarchy (Root 1 › Root 2 › Root 3 › Root 4)</th>
-                <th className="p-3.5">Item &amp; Qty</th>
-                <th className="p-3.5">Issued To (Person)</th>
-                <th className="p-3.5">Project / Company</th>
-                <th className="p-3.5">Location</th>
-                <th className="p-3.5">Issue Date</th>
-                <th className="p-3.5 text-center">Status</th>
-                <th className="p-3.5 pr-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border text-sm">
-              {loading ? (
-                <tr>
-                  <td colSpan="9" className="p-10 text-center text-muted-foreground">
-                    <RefreshCw className="h-6 w-6 animate-spin mx-auto mb-2 text-primary" />
-                    <span>Loading material outward logs...</span>
-                  </td>
-                </tr>
-              ) : filteredIssues.length === 0 ? (
-                <tr>
-                  <td colSpan="9" className="p-12 text-center text-muted-foreground">
-                    <PackageMinus className="h-8 w-8 mx-auto mb-2 opacity-30 text-muted-foreground" />
-                    <p className="font-semibold text-foreground text-sm">No material outward records found.</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {search ? "No records match your query." : "Click '+ Issue Material' to record your first outward dispatch."}
-                    </p>
-                  </td>
-                </tr>
-              ) : (
-                filteredIssues.map((issue, idx) => {
-                  const roots = getItemRoots(issue);
-                  const personName = issue.issuedToPerson || issue.assignedToPerson || "—";
-                  const companyName = issue.issuedToCompany || issue.companyName || issue.projectName || "—";
-                  const exactLoc = getExactLocation(issue);
-                  const invItem = issue.inventoryItem || items.find((i) => i.id === issue.inventoryItemId || i.name?.toLowerCase() === issue.itemName?.toLowerCase());
-
-                  return (
-                    <tr key={issue.id} className="hover:bg-secondary/25 transition-colors group">
-                      {/* S.No */}
-                      <td className="p-3.5 pl-4 text-center text-xs font-semibold text-muted-foreground">
-                        {idx + 1}
-                      </td>
-
-                      {/* Hierarchy Root 1, 2, 3, 4 */}
-                      <td className="p-3.5 max-w-xs">
-                        <div className="flex items-center gap-1 flex-wrap">
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20 truncate max-w-[110px]" title={roots.r1}>
-                            {roots.r1}
-                          </span>
-                          {roots.r2 !== "—" && (
-                            <>
-                              <span className="text-muted-foreground text-[10px]">›</span>
-                              <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 truncate max-w-[110px]" title={roots.r2}>
-                                {roots.r2}
-                              </span>
-                            </>
-                          )}
-                          {roots.r3 !== "—" && (
-                            <>
-                              <span className="text-muted-foreground text-[10px]">›</span>
-                              <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20 truncate max-w-[110px]" title={roots.r3}>
-                                {roots.r3}
-                              </span>
-                            </>
-                          )}
-                          {roots.r4 !== "—" && (
-                            <>
-                              <span className="text-muted-foreground text-[10px]">›</span>
-                              <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20 truncate max-w-[110px]" title={roots.r4}>
-                                {roots.r4}
-                              </span>
-                            </>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* Item & Quantity */}
-                      <td className="p-3.5 font-semibold text-foreground">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 border border-amber-500/20 flex items-center justify-center shrink-0">
-                            {invItem?.photoUrl || invItem?.img ? (
-                              <img
-                                src={resolveImageUrl(invItem.photoUrl || invItem.img)}
-                                alt=""
-                                className="w-full h-full object-contain rounded-xl p-0.5"
-                                onError={(e) => { e.currentTarget.style.display = "none"; }}
-                              />
-                            ) : (
-                              <PackageMinus className="h-4 w-4" />
-                            )}
-                          </div>
-                          <div>
-                            <div className="font-bold text-foreground text-sm line-clamp-1">{issue.itemName}</div>
-                            <div className="text-[11px] font-medium text-muted-foreground">
-                              Qty: <strong className="text-amber-600 dark:text-amber-400 font-bold">{issue.quantity}</strong> {invItem?.unit || "Nos"}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Issued To (Person) */}
-                      <td className="p-3.5">
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-violet-500/10 text-violet-700 dark:text-violet-300 font-bold text-xs border border-violet-500/20 shadow-2xs">
-                          <User className="h-3.5 w-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
-                          <span className="capitalize">{personName}</span>
-                        </span>
-                      </td>
-
-                      {/* Project / Company */}
-                      <td className="p-3.5">
-                        <div className="flex items-center gap-1.5 text-xs text-foreground font-medium">
-                          <Building2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                          <span className="truncate max-w-[140px]">{companyName}</span>
-                        </div>
-                      </td>
-
-                      {/* Location */}
-                      <td className="p-3.5">
-                        <div className="flex items-center gap-1 text-xs text-muted-foreground max-w-[130px] truncate" title={exactLoc}>
-                          <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
-                          <span className="truncate">{exactLoc}</span>
-                        </div>
-                      </td>
-
-                      {/* Issue Date */}
-                      <td className="p-3.5 text-xs text-muted-foreground whitespace-nowrap">
-                        <div className="flex items-center gap-1.5">
-                          <Calendar className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                          <span>
-                            {issue.issueDate
-                              ? new Date(issue.issueDate).toLocaleDateString("en-IN")
-                              : new Date(issue.createdAt).toLocaleDateString("en-IN")}
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Status */}
-                      <td className="p-3.5 text-center">
-                        <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${
-                            issue.status === "ISSUED"
-                              ? "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border-amber-300 dark:border-amber-800"
-                              : issue.status === "RETURNED"
-                              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800"
-                              : issue.status === "CONSUMED"
-                              ? "bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300 border-blue-300 dark:border-blue-800"
-                              : "bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300 border-rose-300 dark:border-rose-800"
-                          }`}
-                        >
-                          {issue.status}
-                        </span>
-                      </td>
-
-                      {/* Actions */}
-                      <td className="p-3.5 pr-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setViewDetailsModal(issue)}
-                            className="p-1.5 rounded-lg border border-primary/30 text-primary hover:bg-primary/10 transition-colors cursor-pointer shadow-2xs"
-                            title="Quick View Details"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                          </button>
-
-                          {canEdit && issue.status === "ISSUED" && (
-                            <button
-                              type="button"
-                              onClick={() => handleReturn(issue.id)}
-                              className="px-2.5 py-1 text-xs font-bold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors flex items-center gap-1 cursor-pointer shadow-xs"
-                              title="Mark Returned & Restock"
-                            >
-                              <RotateCcw className="h-3.5 w-3.5" />
-                              <span>Return</span>
-                            </button>
-                          )}
-
-                          {canDelete && (
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(issue.id)}
-                              className="p-1.5 rounded-lg text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
-                              title="Delete record"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* ─── Modal: Quick View Outward Record ─── */}
       {viewDetailsModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-card text-card-foreground border border-border rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between p-5 border-b border-border bg-secondary/20">
               <div className="flex items-center gap-2.5">
@@ -1389,11 +1003,10 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
         </div>
       )}
 
-      {/* ─── Modal: Issue Material / Stock Out ─── */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-card text-card-foreground border border-border rounded-2xl shadow-xl max-w-2xl w-full max-h-[92vh] overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200">
-            {/* Modal Header */}
+      {/* ─── Inline Form: Issue Material / Stock Out ─── */}
+      {canCreate && !showLogs && (
+        <div className="bg-card text-card-foreground border border-border rounded-2xl shadow-sm overflow-hidden flex flex-col">
+            {/* Form Header */}
             <div className="flex items-center justify-between p-5 border-b border-border bg-secondary/20">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-600 flex items-center justify-center shadow-2xs">
@@ -1406,14 +1019,110 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
               </div>
               <button
                 type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
+                onClick={() =>
+                  setForm((prev) => ({
+                    ...prev,
+                    level1Id: "ALL",
+                    level2Id: "ALL",
+                    level3Id: "ALL",
+                    level4Id: "ALL",
+                  }))
+                }
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
               >
-                <X className="h-5 w-5" />
+                <Plus className="h-3.5 w-3.5" />
+                Add New Item
               </button>
             </div>
 
             <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto flex-1">
+              {issueCart.length > 0 && (
+                <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 dark:bg-emerald-950/15 p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center justify-center h-5 min-w-5 px-1.5 rounded-full bg-emerald-600 text-white text-[11px] font-bold">
+                        {issueCart.length}
+                      </span>
+                      <span className="text-xs font-bold uppercase tracking-wider text-foreground">
+                        Selected Items
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIssueCart([])}
+                      className="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:underline cursor-pointer"
+                    >
+                      Clear All
+                    </button>
+                  </div>
+                  <div className="divide-y divide-border/70 rounded-xl border border-border bg-background overflow-hidden">
+                    {issueCart.map((c, idx) => (
+                      <div
+                        key={c.inventoryItemId}
+                        className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs hover:bg-secondary/20 transition-colors"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="text-[11px] font-bold text-muted-foreground w-5 shrink-0">
+                            {idx + 1}.
+                          </span>
+                          <span className="font-bold text-foreground truncate">{c.itemName}</span>
+                        </div>
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          <div className="inline-flex items-center rounded-lg border border-border bg-secondary/30 overflow-hidden">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setIssueCart((prev) =>
+                                  prev.map((x) =>
+                                    x.inventoryItemId === c.inventoryItemId
+                                      ? { ...x, quantity: Math.max(1, Number(x.quantity || 1) - 1) }
+                                      : x
+                                  )
+                                )
+                              }
+                              className="px-2 py-1 font-bold hover:bg-secondary text-foreground cursor-pointer"
+                            >
+                              -
+                            </button>
+                            <span className="px-2.5 py-1 font-bold text-emerald-700 dark:text-emerald-400">
+                              {c.quantity} {c.unit}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setIssueCart((prev) =>
+                                  prev.map((x) =>
+                                    x.inventoryItemId === c.inventoryItemId
+                                      ? {
+                                          ...x,
+                                          quantity: Math.min(x.maxQty || 9999, Number(x.quantity || 1) + 1),
+                                        }
+                                      : x
+                                  )
+                                )
+                              }
+                              className="px-2 py-1 font-bold hover:bg-secondary text-foreground cursor-pointer"
+                            >
+                              +
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setIssueCart((prev) => prev.filter((x) => x.inventoryItemId !== c.inventoryItemId))
+                            }
+                            className="p-1 rounded-md text-muted-foreground hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                            title="Remove item"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* ── 4-Level Root Hierarchy Filter (Root 1 -> Root 2 -> Root 3 -> Root 4) ── */}
               <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 dark:bg-amber-950/15 p-4 space-y-3">
                 <div className="flex items-center justify-between">
@@ -1552,57 +1261,222 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                   )}
                 </div>
 
-                {/* Search in dropdown items */}
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
-                  <input
-                    type="text"
-                    placeholder="Search by product name, code, SKU or location..."
-                    value={modalSearchItem}
-                    onChange={(e) => setModalSearchItem(e.target.value)}
-                    className="w-full pl-9 pr-3 py-1.5 bg-background border border-border rounded-xl text-xs placeholder:text-muted-foreground focus:ring-2 focus:ring-primary/20"
-                  />
-                </div>
+                <div className="flex overflow-x-auto gap-3 pb-2 snap-x">
+                  {!isAllRootSelected && !modalSearchItem.trim() ? (
+                    <div className="w-full px-3 py-4 text-center text-xs text-muted-foreground border border-dashed border-border rounded-xl bg-background">
+                      -- Please select all root levels to view items --
+                    </div>
+                  ) : modalFilteredItems.length === 0 ? (
+                    <div className="w-full px-3 py-4 text-center text-xs text-muted-foreground border border-dashed border-border rounded-xl bg-background">
+                      -- No registered items found in this category --
+                    </div>
+                  ) : (
+                    modalFilteredItems.map((item) => {
+                      const cartEntry = issueCart.find((c) => String(c.inventoryItemId) === String(item.id));
+                      const isSelected = Boolean(cartEntry);
+                      const inStock = Number(item.quantity || 0) > 0;
+                      const imgSrc = item.imageUrl || item.image || item.photoUrl || "";
+                      const rawSpec =
+                        item.technicalSpecification ||
+                        item.specification ||
+                        item.specifications ||
+                        item.techSpec ||
+                        item.description ||
+                        "";
+                      const techSpec = Array.isArray(rawSpec)
+                        ? rawSpec
+                            .map((s) =>
+                              s && typeof s === "object"
+                                ? `${s.key || ""}${s.key && s.value ? ": " : ""}${s.value || ""}`.trim()
+                                : String(s || "")
+                            )
+                            .filter(Boolean)
+                            .join(", ")
+                        : rawSpec && typeof rawSpec === "object"
+                        ? rawSpec.key !== undefined || rawSpec.value !== undefined
+                          ? `${rawSpec.key || ""}${rawSpec.key && rawSpec.value ? ": " : ""}${rawSpec.value || ""}`.trim()
+                          : Object.entries(rawSpec)
+                              .map(([k, v]) => `${k}: ${v}`)
+                              .join(", ")
+                        : String(rawSpec || "");
+                      const maxQty = Math.max(1, Number(item.quantity || 1));
+                      const currentQty = cartEntry ? Math.max(1, Number(cartEntry.quantity || 1)) : 1;
+                      const toggleCart = () => {
+                        if (isSelected) {
+                          setIssueCart((prev) => prev.filter((c) => String(c.inventoryItemId) !== String(item.id)));
+                        } else {
+                          setIssueCart((prev) => [
+                            ...prev,
+                            {
+                              inventoryItemId: String(item.id),
+                              itemName: item.name,
+                              unit: item.unit || "Nos",
+                              quantity: currentQty,
+                              maxQty,
+                            },
+                          ]);
+                        }
+                      };
+                      const setCardQty = (nextQty) => {
+                        const clamped = Math.max(1, Math.min(maxQty, Number(nextQty) || 1));
+                        setIssueCart((prev) => {
+                          const exists = prev.some((c) => String(c.inventoryItemId) === String(item.id));
+                          if (exists) {
+                            return prev.map((c) =>
+                              String(c.inventoryItemId) === String(item.id) ? { ...c, quantity: clamped } : c
+                            );
+                          }
+                          return [
+                            ...prev,
+                            {
+                              inventoryItemId: String(item.id),
+                              itemName: item.name,
+                              unit: item.unit || "Nos",
+                              quantity: clamped,
+                              maxQty,
+                            },
+                          ];
+                        });
+                      };
+                      return (
+                        <div
+                          key={item.id}
+                          onClick={toggleCart}
+                          className={`shrink-0 w-60 snap-start flex flex-col justify-between gap-2.5 p-3 rounded-2xl border cursor-pointer transition-all ${
+                            isSelected
+                              ? "border-primary bg-primary/5 ring-1 ring-primary/30"
+                              : "border-border bg-background hover:border-primary/40 shadow-2xs"
+                          }`}
+                        >
+                          {/* Top Product Image */}
+                          <div className="h-32 w-full rounded-xl border border-border/60 bg-secondary/30 overflow-hidden flex items-center justify-center">
+                            {imgSrc ? (
+                              <img
+                                src={imgSrc}
+                                alt={item.name}
+                                className="h-full w-full object-contain"
+                                onError={(e) => {
+                                  e.currentTarget.style.display = "none";
+                                }}
+                              />
+                            ) : (
+                              <Package className="h-8 w-8 text-muted-foreground" />
+                            )}
+                          </div>
 
-                <select
-                  value={form.inventoryItemId}
-                  onChange={(e) => handleItemSelect(e.target.value)}
-                  className="w-full px-3 py-2 bg-background border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/20"
-                  size={modalFilteredItems.length > 5 ? 5 : Math.max(2, modalFilteredItems.length + 1)}
-                >
-                  <option value="">
-                    {!isAllRootSelected && !modalSearchItem.trim()
-                      ? "-- Please select all root levels to view items --"
-                      : modalFilteredItems.length === 0
-                      ? "-- No registered items found in this category --"
-                      : "-- Choose registered item or enter manually below --"}
-                  </option>
-                  {modalFilteredItems.map((item) => (
-                    <option key={item.id} value={item.id} className="py-1">
-                      {item.name} {item.code ? `(${item.code})` : ""} | Available Stock: {item.quantity} {item.unit || "Nos"} | Loc: {item.warehouse || item.location || "Default"}
-                    </option>
-                  ))}
-                </select>
+                          {/* Product Info Rows */}
+                          <div className="space-y-1 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                Product Name
+                              </span>
+                              <span className="font-bold text-foreground truncate max-w-[130px]">
+                                {item.name}
+                              </span>
+                            </div>
+                            {item.code && (
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                  Code
+                                </span>
+                                <span className="font-mono text-xs text-foreground truncate">
+                                  {item.code}
+                                </span>
+                              </div>
+                            )}
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                Location
+                              </span>
+                              <span className="text-xs text-foreground truncate max-w-[130px]">
+                                {item.warehouse || item.location || "Default"}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                Available Qty
+                              </span>
+                              <span
+                                className={`text-xs font-bold ${
+                                  inStock ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
+                                }`}
+                              >
+                                {inStock ? `${item.quantity} ${item.unit || "Nos"}` : "Out of Stock"}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Technical Specification */}
+                          {techSpec && (
+                            <div className="space-y-1">
+                              <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                Technical Specification
+                              </span>
+                              <span className="inline-block text-[11px] font-medium text-foreground bg-secondary/60 border border-border rounded-full px-2.5 py-0.5 line-clamp-1">
+                                {techSpec}
+                              </span>
+                            </div>
+                          )}
+
+                          {/* Qty Stepper + Add Button */}
+                          <div className="space-y-2 pt-1">
+                            <div
+                              className="flex items-center justify-between rounded-lg border border-border bg-background px-2 py-1"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                Qty
+                              </span>
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setCardQty(currentQty - 1)}
+                                  className="px-2 py-0.5 rounded bg-secondary text-xs font-bold hover:bg-secondary/80 text-foreground"
+                                >
+                                  -
+                                </button>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  max={maxQty}
+                                  value={currentQty}
+                                  onChange={(e) => setCardQty(e.target.value)}
+                                  className="w-10 text-center text-xs font-bold bg-transparent focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setCardQty(currentQty + 1)}
+                                  className="px-2 py-0.5 rounded bg-secondary text-xs font-bold hover:bg-secondary/80 text-foreground"
+                                >
+                                  +
+                                </button>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleCart();
+                              }}
+                              className={`w-full py-2 rounded-xl text-xs font-bold transition-colors ${
+                                isSelected
+                                  ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                                  : "bg-blue-600 text-white hover:bg-blue-700"
+                              }`}
+                            >
+                              {isSelected ? "Added ✓" : "+ Add to Issue"}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
                 {!isAllRootSelected && !modalSearchItem.trim() && (
                   <p className="text-[11px] text-muted-foreground italic">
                     Select Root 1, Root 2, Root 3, Root 4 (all available child folders) to reveal registered items, or search directly.
                   </p>
                 )}
-              </div>
-
-              {/* Item Name (auto-filled or manual) */}
-              <div>
-                <label className="block text-xs font-bold text-foreground mb-1">
-                  Item Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Enter item name"
-                  value={form.itemName}
-                  onChange={(e) => setForm((prev) => ({ ...prev, itemName: e.target.value }))}
-                  className="w-full px-3 py-2 bg-background border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/20"
-                />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
@@ -1638,21 +1512,6 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
               </div>
 
               <div className="grid grid-cols-2 gap-4">
-                {/* Quantity */}
-                <div>
-                  <label className="block text-xs font-bold text-foreground mb-1">
-                    Quantity *
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    required
-                    value={form.quantity}
-                    onChange={(e) => setForm((prev) => ({ ...prev, quantity: e.target.value }))}
-                    className="w-full px-3 py-2 bg-background border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/20"
-                  />
-                </div>
-
                 {/* Issue Date */}
                 <div>
                   <label className="block text-xs font-bold text-foreground mb-1">
@@ -1716,8 +1575,69 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                 </button>
               </div>
             </form>
+        </div>
+      )}
+
+      {/* ─── Inventory Out Logs ─── */}
+      {showLogs && (
+      <div className="bg-card text-card-foreground border border-border rounded-2xl shadow-sm overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-secondary/20">
+          <div>
+            <h3 className="font-bold text-sm text-foreground">Inventory Out Logs</h3>
+            <p className="text-xs text-muted-foreground">
+              {filteredIssues.length} {filteredIssues.length === 1 ? "record" : "records"}
+            </p>
           </div>
         </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="border-b border-border bg-secondary/30 text-left text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                <th className="px-4 py-3">S.No</th>
+                <th className="px-4 py-3">Item</th>
+                <th className="px-4 py-3">Qty</th>
+                <th className="px-4 py-3">Issued To</th>
+                <th className="px-4 py-3">Project / Company</th>
+                <th className="px-4 py-3">Location</th>
+                <th className="px-4 py-3">Issue Date</th>
+                <th className="px-4 py-3">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {filteredIssues.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="px-4 py-8 text-center text-muted-foreground">
+                    No inventory out logs found.
+                  </td>
+                </tr>
+              ) : (
+                filteredIssues.map((issue, idx) => (
+                  <tr key={issue.id || idx} className="hover:bg-secondary/20 transition-colors">
+                    <td className="px-4 py-3 font-medium text-muted-foreground">{idx + 1}</td>
+                    <td className="px-4 py-3 font-semibold text-foreground">{issue.itemName || "—"}</td>
+                    <td className="px-4 py-3 font-bold text-foreground">
+                      {issue.quantity} {issue.unit || "Nos"}
+                    </td>
+                    <td className="px-4 py-3 text-foreground">{issue.issuedToPerson || "—"}</td>
+                    <td className="px-4 py-3 text-foreground">{issue.issuedToCompany || "—"}</td>
+                    <td className="px-4 py-3 text-muted-foreground">
+                      {issue.location || issue.warehouse || "Default"}
+                    </td>
+                    <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
+                      {issue.issueDate ? new Date(issue.issueDate).toLocaleDateString("en-IN") : "—"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                        {issue.status || "ISSUED"}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
       )}
     </div>
   );

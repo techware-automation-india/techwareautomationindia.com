@@ -5352,7 +5352,19 @@ const getRequestTypeInfo = (request, attendanceRecord) => {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border">
-                        {records.map((rec) => {
+                        {(() => {
+                          const byDate = new Map();
+                          for (const r of records) {
+                            const rd = new Date(r.date);
+                            if (rd.getUTCFullYear() !== year || rd.getUTCMonth() !== month - 1) continue;
+                            const key = `${rd.getUTCFullYear()}-${rd.getUTCMonth()}-${rd.getUTCDate()}`;
+                            const existing = byDate.get(key);
+                            if (!existing || (r.id && !existing.id) || (r.checkIn && !existing.checkIn)) {
+                              byDate.set(key, r);
+                            }
+                          }
+                          return Array.from(byDate.values());
+                        })().map((rec) => {
                           const d = new Date(rec.date);
                           const dayName = weekdays[d.getUTCDay()];
                           const isShortDay = isShortDayRecord(rec);

@@ -40,7 +40,7 @@ import { apiGet } from "../../../lib/api.js";
 import ProductQuickViewModal, { resolveImageUrl } from "./ProductQuickViewModal.jsx";
 
 // Resolves the Level-1 root category object { id, name, code, level: 1 } for an item
-export const getRootCategory = (item, categoriesList = []) => {
+const getRootCategory = (item, categoriesList = []) => {
   if (!item) return null;
   const catId = item.categoryId || item.categoryRef?.id;
 
@@ -99,7 +99,7 @@ const getSpecsText = (specifications) => {
 };
 
 // Gets category hierarchy details: { rootName, subName, fullBreadcrumb, levels }
-export const getItemCategoryDetails = (item, categoriesList = []) => {
+const getItemCategoryDetails = (item, categoriesList = []) => {
   if (!item) {
     return { rootName: "Uncategorized", subName: "", fullBreadcrumb: "Uncategorized", chain: [] };
   }
@@ -139,7 +139,7 @@ export const getItemCategoryDetails = (item, categoriesList = []) => {
 };
 
 // Checks whether an item belongs to a target category ID (matches Level 1, subcategories, or uncategorized)
-export const isItemInCategoryId = (item, targetCategoryId, categoriesList = []) => {
+const isItemInCategoryId = (item, targetCategoryId, categoriesList = []) => {
   if (!item || !targetCategoryId || targetCategoryId === "ALL") return true;
 
   if (targetCategoryId === "UNCATEGORIZED") {

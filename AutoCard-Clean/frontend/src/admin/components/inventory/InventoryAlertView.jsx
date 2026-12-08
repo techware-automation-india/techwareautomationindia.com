@@ -24,6 +24,29 @@ import { toast } from "sonner";
 import { apiGet, apiPut } from "../../../lib/api.js";
 import { canPerformAction } from "../../../lib/permissions.js";
 
+// Safely extracts Technical Specifications as a readable string
+const getSpecsText = (specifications) => {
+  if (!specifications) return "";
+  try {
+    let raw = specifications;
+    if (typeof raw === "string") raw = JSON.parse(raw);
+    if (Array.isArray(raw)) {
+      return raw
+        .filter((s) => s && (s.key || s.value))
+        .map((s) => `${s.key || ""}: ${s.value || ""}`.trim())
+        .join(", ");
+    }
+    if (raw && typeof raw === "object") {
+      return Object.entries(raw)
+        .map(([k, v]) => `${k}: ${v}`)
+        .join(", ");
+    }
+  } catch {
+    if (typeof specifications === "string") return specifications;
+  }
+  return "";
+};
+
 export default function InventoryAlertView({ onBackToHub }) {
   const canEdit = canPerformAction("inventory-alert", "edit");
   const [items, setItems] = useState([]);
@@ -96,15 +119,15 @@ export default function InventoryAlertView({ onBackToHub }) {
       "Root 4",
       "Item Name",
       "SKU / Code",
+      "Technical Specification",
       "Quantity",
       "Min Stock",
       "Status",
-      "Location",
     ];
 
-    const colWidths = [8, 22, 22, 22, 22, 34, 18, 14, 14, 16, 22];
-    const rightAlignCols = [8, 9];
-    const centerAlignCols = [1, 10];
+    const colWidths = [8, 22, 22, 22, 22, 34, 18, 36, 14, 14, 16];
+    const rightAlignCols = [9, 10];
+    const centerAlignCols = [1, 11];
 
     // Group filtered items by Root 1
     const groupedByRoot1 = new Map();
@@ -136,10 +159,10 @@ export default function InventoryAlertView({ onBackToHub }) {
         roots.r4,
         item.name || "—",
         item.code || item.sku || "—",
+        getSpecsText(item.specifications) || item.description || "—",
         qty,
         minS,
         getItemStatus(qty, minS),
-        getExactLocation(item),
       ];
     });
 
@@ -151,8 +174,8 @@ export default function InventoryAlertView({ onBackToHub }) {
       "",
       "",
       "TOTAL QUANTITY:",
-      totalUnits,
       "",
+      totalUnits,
       "",
       "",
     ];
@@ -184,10 +207,10 @@ export default function InventoryAlertView({ onBackToHub }) {
           roots.r4,
           item.name || "—",
           item.code || item.sku || "—",
+          getSpecsText(item.specifications) || item.description || "—",
           qty,
           minS,
           getItemStatus(qty, minS),
-          getExactLocation(item),
         ];
       });
 
@@ -200,8 +223,8 @@ export default function InventoryAlertView({ onBackToHub }) {
         "",
         "",
         `SUBTOTAL (${r1Name}):`,
-        catUnits,
         "",
+        catUnits,
         "",
         "",
       ];
@@ -306,6 +329,7 @@ export default function InventoryAlertView({ onBackToHub }) {
                   <div>${item.name || "—"}</div>
                   ${item.code || item.sku ? `<div style="font-size: 9px; font-family: monospace; color: #64748b;">${item.code || item.sku}</div>` : ""}
                 </td>
+                <td style="padding: 7px 8px; color: #334155; font-size: 13px; font-weight: 600; max-width: 220px;">${getSpecsText(item.specifications) || item.description || "—"}</td>
                 <td style="padding: 7px 8px; text-align: right; font-weight: 700; color: ${qty === 0 ? '#e11d48' : '#0f172a'};">${qty} ${item.unit || "Nos"}</td>
                 <td style="padding: 7px 8px; text-align: right; font-weight: 600; color: #64748b;">${minS}</td>
                 <td style="padding: 7px 8px; text-align: center;">
@@ -313,7 +337,6 @@ export default function InventoryAlertView({ onBackToHub }) {
                     ${statusText}
                   </span>
                 </td>
-                <td style="padding: 7px 8px; color: #334155; font-size: 11px; font-weight: 600;">${getExactLocation(item)}</td>
               </tr>
             `;
           })
@@ -347,16 +370,16 @@ export default function InventoryAlertView({ onBackToHub }) {
                   <th>Root 3</th>
                   <th>Root 4</th>
                   <th>Item</th>
+                  <th>Technical Specification</th>
                   <th style="text-align: right;">Qty</th>
                   <th style="text-align: right;">Min Qty</th>
                   <th style="text-align: center;">Status</th>
-                  <th>Location</th>
                 </tr>
               </thead>
               <tbody>
                 ${groupRowsHtml}
                 <tr style="background: #f8fafc; font-weight: bold; border-top: 2px solid #cbd5e1; font-size: 11px;">
-                  <td colspan="6" style="padding: 8px; text-align: right; color: #475569;">SUBTOTAL FOR ROOT 1 (${r1Name}):</td>
+                  <td colspan="7" style="padding: 8px; text-align: right; color: #475569;">SUBTOTAL FOR ROOT 1 (${r1Name}):</td>
                   <td style="padding: 8px; text-align: right; color: #1e3a8a; font-weight: 800;">${groupUnits}</td>
                   <td colspan="3"></td>
                 </tr>
@@ -374,6 +397,7 @@ export default function InventoryAlertView({ onBackToHub }) {
           <title>${reportTitle} - Techware Automation</title>
           <meta charset="utf-8" />
           <style>
+            tbody td { font-size: 13px !important; font-weight: 700 !important; }
             @page {
               size: A4 landscape;
               margin: 10mm 10mm;

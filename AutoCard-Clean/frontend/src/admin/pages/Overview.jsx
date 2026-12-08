@@ -45,7 +45,7 @@ const Overview = () => {
     };
 
     loadPendingRequests();
-    const intervalId = window.setInterval(loadPendingRequests, 3000);
+    const intervalId = window.setInterval(loadPendingRequests, 30000);
     return () => window.clearInterval(intervalId);
   }, []);
 

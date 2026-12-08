@@ -179,8 +179,8 @@ export async function exportStyledExcelWithLogo({ filename, sheets = [] }) {
 
         cell.font = {
           name: "Segoe UI",
-          size: 9.5,
-          bold: colNumber === 2 || colNumber === 6, // Root 1 and Item Name bolder
+          size: 11,
+          bold: true,
           color: { argb: "FF1E293B" },
         };
         cell.fill = {

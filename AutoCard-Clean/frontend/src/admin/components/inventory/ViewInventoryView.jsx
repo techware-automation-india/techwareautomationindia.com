@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
 import { exportStyledExcelWithLogo } from "../../../lib/excelExportHelper.js";
 import {
   Boxes,
@@ -72,6 +73,29 @@ export const getRootCategory = (item, categoriesList = []) => {
   }
 
   return null;
+};
+
+// Safely extracts Technical Specifications as a readable/searchable string
+const getSpecsText = (specifications) => {
+  if (!specifications) return "";
+  try {
+    let raw = specifications;
+    if (typeof raw === "string") raw = JSON.parse(raw);
+    if (Array.isArray(raw)) {
+      return raw
+        .filter((s) => s && (s.key || s.value))
+        .map((s) => `${s.key || ""}: ${s.value || ""}`.trim())
+        .join(", ");
+    }
+    if (raw && typeof raw === "object") {
+      return Object.entries(raw)
+        .map(([k, v]) => `${k}: ${v}`)
+        .join(", ");
+    }
+  } catch {
+    if (typeof specifications === "string") return specifications;
+  }
+  return "";
 };
 
 // Gets category hierarchy details: { rootName, subName, fullBreadcrumb, levels }
@@ -237,6 +261,11 @@ function SearchableSelect({ value, onChange, options, placeholder, disabled = fa
 }
 
 export default function ViewInventoryView({ onBackToHub }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const orderBasePath = location.pathname.startsWith("/admin")
+    ? "/admin/requests/tools-inventory"
+    : "/employee/requests/tools-inventory";
   const [items, setItems] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -404,6 +433,8 @@ export default function ViewInventoryView({ onBackToHub }) {
     return items.filter((item) => {
       const { rootName, fullBreadcrumb } = getItemCategoryDetails(item, categories);
 
+      const specsText = getSpecsText(item.specifications).toLowerCase();
+
       const matchesSearch =
         !q ||
         (item.name || "").toLowerCase().includes(q) ||
@@ -411,6 +442,8 @@ export default function ViewInventoryView({ onBackToHub }) {
         (item.location || "").toLowerCase().includes(q) ||
         (item.warehouse || "").toLowerCase().includes(q) ||
         (item.createdByName || "").toLowerCase().includes(q) ||
+        (item.description || "").toLowerCase().includes(q) ||
+        specsText.includes(q) ||
         (item.categoryRef?.name || item.category || "").toLowerCase().includes(q) ||
         rootName.toLowerCase().includes(q) ||
         fullBreadcrumb.toLowerCase().includes(q);
@@ -478,6 +511,7 @@ export default function ViewInventoryView({ onBackToHub }) {
       "Valuation",
       "Location",
       "Status",
+      "Technical Specification",
     ];
 
     // Group items by Root Level 1
@@ -496,7 +530,7 @@ export default function ViewInventoryView({ onBackToHub }) {
       groupedByRoot1.get(r1).push({ item, r1, r2, r3, r4 });
     });
 
-    const colWidths = [8, 18, 18, 18, 18, 30, 16, 12, 12, 14, 16, 22, 14];
+    const colWidths = [8, 18, 18, 18, 18, 30, 16, 12, 12, 14, 16, 22, 14, 36];
     const rightAlignCols = [7, 8, 9, 10];
     const centerAlignCols = [0, 12];
 
@@ -541,6 +575,7 @@ export default function ViewInventoryView({ onBackToHub }) {
         valuation,
         item.warehouse || item.location || "—",
         statusText,
+        getSpecsText(item.specifications) || item.description || "—",
       ];
     });
 
@@ -556,6 +591,7 @@ export default function ViewInventoryView({ onBackToHub }) {
       "",
       "",
       Number(totalVal.toFixed(2)),
+      "",
       "",
       "",
     ];
@@ -600,6 +636,7 @@ export default function ViewInventoryView({ onBackToHub }) {
           valuation,
           item.warehouse || item.location || "—",
           statusText,
+          getSpecsText(item.specifications) || item.description || "—",
         ];
       });
 
@@ -615,6 +652,7 @@ export default function ViewInventoryView({ onBackToHub }) {
         "",
         "",
         Number(subtotalVal.toFixed(2)),
+        "",
         "",
         "",
       ];
@@ -696,6 +734,7 @@ export default function ViewInventoryView({ onBackToHub }) {
             const statusColor = qty === 0 ? "#e11d48" : qty <= minS ? "#d97706" : "#059669";
             const statusBg = qty === 0 ? "#ffe4e6" : qty <= minS ? "#fef3c7" : "#d1fae5";
             const statusText = qty === 0 ? "Out of Stock" : qty <= minS ? "Low Stock" : "In Stock";
+            const specsSummary = getSpecsText(item.specifications) || item.description || "—";
 
             return `
               <tr style="border-bottom: 1px solid #e2e8f0; font-size: 11px;">
@@ -708,6 +747,7 @@ export default function ViewInventoryView({ onBackToHub }) {
                   <div>${item.name || "—"}</div>
                   ${item.code || item.sku ? `<div style="font-size: 9px; font-family: monospace; color: #64748b;">${item.code || item.sku}</div>` : ""}
                 </td>
+                <td style="padding: 7px 8px; color: #334155; font-size: 13px; font-weight: 600; max-width: 220px;">${specsSummary}</td>
                 <td style="padding: 7px 8px; text-align: center; font-weight: bold; color: ${qty === 0 ? '#e11d48' : '#0f172a'};">${qty} ${item.unit || "Nos"}</td>
                 <td style="padding: 7px 8px; text-align: center; color: #64748b;">${minS}</td>
                 <td style="padding: 7px 8px; text-align: right; color: #334155;">₹${cost.toLocaleString("en-IN")}</td>
@@ -747,6 +787,7 @@ export default function ViewInventoryView({ onBackToHub }) {
                   <th>Root 3</th>
                   <th>Root 4</th>
                   <th>Item Name</th>
+                  <th>Technical Specification</th>
                   <th style="text-align: center;">Qty</th>
                   <th style="text-align: center;">Min Qty</th>
                   <th style="text-align: right;">Unit Price</th>
@@ -757,7 +798,7 @@ export default function ViewInventoryView({ onBackToHub }) {
               <tbody>
                 ${groupRowsHtml}
                 <tr style="background: #f8fafc; font-weight: bold; border-top: 2px solid #cbd5e1; font-size: 11px;">
-                  <td colspan="6" style="padding: 8px; text-align: right; color: #475569;">SUBTOTAL FOR ROOT 1 (${r1Name}):</td>
+                  <td colspan="7" style="padding: 8px; text-align: right; color: #475569;">SUBTOTAL FOR ROOT 1 (${r1Name}):</td>
                   <td style="padding: 8px; text-align: center; color: #1e3a8a; font-weight: 800;">${groupUnits}</td>
                   <td colspan="2"></td>
                   <td style="padding: 8px; text-align: right; color: #047857; font-weight: 800;">₹${groupVal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
@@ -779,6 +820,7 @@ export default function ViewInventoryView({ onBackToHub }) {
           <style>
             @page { size: A4 landscape; margin: 10mm; }
             body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #0f172a; margin: 0; padding: 16px; background: #fff; }
+            tbody td { font-size: 13px !important; font-weight: 700 !important; }
             .no-print { margin-bottom: 14px; display: flex; gap: 10px; }
             .header-bar {
               display: flex;
@@ -1040,6 +1082,29 @@ export default function ViewInventoryView({ onBackToHub }) {
                 </span>
               )}
             </div>
+          </div>
+
+          {/* Text Search Bar (Category, Item Name, SKU Code, Technical Specification) */}
+          <div className="relative">
+            <Search className="h-4 w-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by Category, Item Name, SKU Code, or Technical Specification..."
+              className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-violet-500/30"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                aria-label="Clear search"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
@@ -1346,6 +1411,14 @@ export default function ViewInventoryView({ onBackToHub }) {
                         >
                           <Eye className="h-4 w-4" />
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => navigate(orderBasePath, { state: { prefillItem: item } })}
+                          className="px-2.5 py-2 rounded-xl bg-primary text-white hover:opacity-90 transition-opacity cursor-pointer shrink-0 text-xs font-semibold shadow-xs"
+                          title="Apply Order"
+                        >
+                          Apply Order
+                        </button>
                       </div>
 
                       {/* Breadcrumb Hierarchy Path */}
@@ -1545,6 +1618,17 @@ export default function ViewInventoryView({ onBackToHub }) {
                               title="Inspect Product"
                             >
                               <Eye className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigate(orderBasePath, { state: { prefillItem: item } });
+                              }}
+                              className="ml-1.5 px-2.5 py-1.5 rounded-xl bg-primary text-white hover:opacity-90 transition-opacity cursor-pointer text-xs font-semibold"
+                              title="Apply Order"
+                            >
+                              Apply Order
                             </button>
                           </td>
                         </tr>

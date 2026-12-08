@@ -239,7 +239,7 @@ const Overview = () => {
     loadRoster();
 
     // Refresh every 10 seconds
-    const intervalId = window.setInterval(loadRoster, 10000);
+    const intervalId = window.setInterval(loadRoster, 30000);
 
     return () => {
       mounted = false;
@@ -361,7 +361,7 @@ const Overview = () => {
     loadRequestNotifications();
 
     // Refresh notifications every 10 seconds
-    const intervalId = window.setInterval(loadRequestNotifications, 10000);
+    const intervalId = window.setInterval(loadRequestNotifications, 30000);
 
     return () => {
       mounted = false;

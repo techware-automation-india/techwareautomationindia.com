@@ -526,6 +526,28 @@ const InventoryInView = ({ onBackToHub, assignedUsers: propAssignedUsers, curren
         return `"${str}"`;
       };
 
+      const getSpecsText = (specifications) => {
+        if (!specifications) return "";
+        try {
+          let raw = specifications;
+          if (typeof raw === "string") raw = JSON.parse(raw);
+          if (Array.isArray(raw)) {
+            return raw
+              .filter((s) => s && (s.key || s.value))
+              .map((s) => `${s.key || ""}: ${s.value || ""}`.trim())
+              .join(", ");
+          }
+          if (raw && typeof raw === "object") {
+            return Object.entries(raw)
+              .map(([k, v]) => `${k}: ${v}`)
+              .join(", ");
+          }
+        } catch {
+          if (typeof specifications === "string") return specifications;
+        }
+        return "";
+      };
+
       const headers = [
         "S.No",
         "Root 1",
@@ -534,6 +556,7 @@ const InventoryInView = ({ onBackToHub, assignedUsers: propAssignedUsers, curren
         "Root 4",
         "Item Name",
         "SKU / Code",
+        "Technical Specification",
         "Quantity",
         "Min Stock",
         "Location",
@@ -550,8 +573,8 @@ const InventoryInView = ({ onBackToHub, assignedUsers: propAssignedUsers, curren
         groupedByRoot1.get(r1Key).push({ item, roots });
       });
 
-      const colWidths = [8, 18, 18, 18, 18, 32, 16, 12, 12, 22];
-      const rightAlignCols = [7, 8];
+      const colWidths = [8, 18, 18, 18, 18, 32, 16, 36, 12, 12, 22];
+      const rightAlignCols = [8, 9];
       const centerAlignCols = [0];
 
       const sheets = [];
@@ -567,6 +590,7 @@ const InventoryInView = ({ onBackToHub, assignedUsers: propAssignedUsers, curren
           roots.r4,
           item.name || "—",
           item.code || item.sku || "—",
+          getSpecsText(item.specifications) || item.description || "—",
           Number(item.quantity || 0),
           Number(item.minStock || 5),
           getExactLocation(item),
@@ -581,6 +605,7 @@ const InventoryInView = ({ onBackToHub, assignedUsers: propAssignedUsers, curren
         "",
         "",
         "GRAND TOTAL QUANTITY:",
+        "",
         "",
         totalUnits,
         "",
@@ -609,6 +634,7 @@ const InventoryInView = ({ onBackToHub, assignedUsers: propAssignedUsers, curren
           roots.r4,
           item.name || "—",
           item.code || item.sku || "—",
+          getSpecsText(item.specifications) || item.description || "—",
           Number(item.quantity || 0),
           Number(item.minStock || 5),
           getExactLocation(item),
@@ -622,6 +648,7 @@ const InventoryInView = ({ onBackToHub, assignedUsers: propAssignedUsers, curren
           "",
           "",
           `SUBTOTAL (${r1Name}):`,
+          "",
           "",
           catUnits,
           "",
@@ -768,6 +795,7 @@ const InventoryInView = ({ onBackToHub, assignedUsers: propAssignedUsers, curren
                     <div>${item.name || "—"}</div>
                     ${item.code || item.sku ? `<div style="font-size: 9px; font-family: monospace; color: #64748b;">${item.code || item.sku}</div>` : ""}
                   </td>
+                  <td style="padding: 7px 8px; color: #334155; font-size: 13px; font-weight: 600; max-width: 220px;">${(() => { try { let r = item.specifications; if (typeof r === "string") r = JSON.parse(r); if (Array.isArray(r)) return r.filter((s) => s && (s.key || s.value)).map((s) => `${s.key || ""}: ${s.value || ""}`.trim()).join(", ") || item.description || "—"; if (r && typeof r === "object") return Object.entries(r).map(([k, v]) => `${k}: ${v}`).join(", ") || item.description || "—"; } catch {} return item.description || "—"; })()}</td>
                   <td style="padding: 7px 8px; text-align: right; font-weight: 700; color: ${qty === 0 ? '#e11d48' : '#0f172a'};">${qty} ${item.unit || "Nos"}</td>
                   <td style="padding: 7px 8px; text-align: right; color: #64748b;">${minS}</td>
                   <td style="padding: 7px 8px; color: #334155; font-size: 11px; font-weight: 600;">${getExactLocation(item)}</td>
@@ -803,6 +831,7 @@ const InventoryInView = ({ onBackToHub, assignedUsers: propAssignedUsers, curren
                     <th>Root 3</th>
                     <th>Root 4</th>
                     <th>Item</th>
+                    <th>Technical Specification</th>
                     <th style="text-align: right;">Qty</th>
                     <th style="text-align: right;">Min Qty</th>
                     <th>Location</th>
@@ -811,7 +840,7 @@ const InventoryInView = ({ onBackToHub, assignedUsers: propAssignedUsers, curren
                 <tbody>
                   ${groupRowsHtml}
                   <tr style="background: #f8fafc; font-weight: bold; border-top: 2px solid #cbd5e1; font-size: 11px;">
-                    <td colspan="6" style="padding: 8px; text-align: right; color: #475569;">SUBTOTAL FOR ROOT 1 (${r1Name}):</td>
+                    <td colspan="7" style="padding: 8px; text-align: right; color: #475569;">SUBTOTAL FOR ROOT 1 (${r1Name}):</td>
                     <td style="padding: 8px; text-align: right; color: #1e3a8a; font-weight: 800;">${groupUnits}</td>
                     <td colspan="2"></td>
                   </tr>
@@ -829,6 +858,7 @@ const InventoryInView = ({ onBackToHub, assignedUsers: propAssignedUsers, curren
             <title>${categoryName} - Techware Inventory Report</title>
             <meta charset="utf-8" />
             <style>
+              tbody td { font-size: 13px !important; font-weight: 700 !important; }
               @page {
                 size: A4 landscape;
                 margin: 10mm 10mm;

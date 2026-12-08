@@ -4,9 +4,11 @@ import cors from "cors";
 import rateLimit from "express-rate-limit";
 import path from "path";
 import fs from "fs";
+import zlib from "zlib";
 import { fileURLToPath } from "url";
 import prisma from "./prismaClient.js";
 import { startDailyShortageEmailScheduler } from "./utils/shortageEmailScheduler.js";
+import { startAcademicYearScheduler } from "./utils/academicYearScheduler.js";
 import authRouter from "./routes/auth.js";
 import employeesRouter from "./routes/employees.js";
 // CUSTOMER ROUTES COMMENTED OUT
@@ -170,6 +172,28 @@ const corsOptions = {
 
 app.use(cors(corsOptions));
 
+// Lightweight gzip compression for JSON responses > 1KB
+app.use((req, res, next) => {
+  const acceptEncoding = req.headers["accept-encoding"] || "";
+  if (!acceptEncoding.includes("gzip")) return next();
+
+  const origJson = res.json.bind(res);
+  res.json = (body) => {
+    const jsonStr = JSON.stringify(body);
+    if (jsonStr.length < 1024) {
+      return origJson(body);
+    }
+    zlib.gzip(Buffer.from(jsonStr), (err, compressed) => {
+      if (err) return origJson(body);
+      res.setHeader("Content-Encoding", "gzip");
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader("Vary", "Accept-Encoding");
+      res.send(compressed);
+    });
+  };
+  next();
+});
+
 // ✅ Express 5 compatible
 app.options(/.*/, cors(corsOptions));
 
@@ -186,6 +210,29 @@ const contactLimiter = rateLimit({
 });
 
 app.use("/api/contact", contactLimiter);
+
+// Security headers
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("X-XSS-Protection", "1; mode=block");
+  if (process.env.NODE_ENV === "production") {
+    res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
+  next();
+});
+
+// Brute-force protection on auth endpoints
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Too many login attempts. Please try again after 15 minutes." },
+});
+app.use("/api/auth/login", authLimiter);
+app.use("/api/auth/forgot-password", authLimiter);
 
 app.use(express.json({ limit: "50mb" }));
 
@@ -324,6 +371,7 @@ if (process.env.VERCEL !== "1") {
     // Auto-clean stale approved uncollected inventory requests every 30 minutes
     try {
       startDailyShortageEmailScheduler();
+      startAcademicYearScheduler();
       expireStaleApprovedRequests();
       setInterval(() => {
         expireStaleApprovedRequests();

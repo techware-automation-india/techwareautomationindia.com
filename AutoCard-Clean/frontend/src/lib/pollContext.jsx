@@ -43,14 +43,20 @@ export const PollProvider = ({ children }) => {
     mountedRef.current = true;
 
     const poll = async () => {
+      if (typeof document !== "undefined" && document.hidden) return;
       // ── Guard: skip if no token or no user ──
       const token = getToken();
       const user = getAuthUser();
       if (!token || !user) return;
 
       try {
-        if (user.role === "ADMIN") {
-          // ── Admin: count pending requests across all types ──
+        const hasApprovalsAccess =
+          user.role === "ADMIN" ||
+          (Array.isArray(user.modules) && user.modules.includes("approvals")) ||
+          (Array.isArray(user.allowedModules) && user.allowedModules.includes("approvals"));
+
+        if (hasApprovalsAccess) {
+          // ── Admin or Employee with Approvals access: count pending requests across all types ──
           const [requestData, leaveData, attendanceData] = await Promise.allSettled([
             apiGet("/requests?status=PENDING"),
             apiGet("/leave/admin/all?status=PENDING"),

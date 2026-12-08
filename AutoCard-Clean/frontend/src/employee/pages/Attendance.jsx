@@ -129,7 +129,10 @@ const getNumericWorkedMinutes = (record) => {
 };
 
 const getNumericOvertimeMinutes = (record, isHolidayOrSunday = false) => {
-  if (!record) return 0;
+  if (!record || !record.checkIn || !record.checkOut) return 0;
+  if (record.overtimeHours != null && Number.isFinite(Number(record.overtimeHours))) {
+    return Math.max(0, Math.round(Number(record.overtimeHours) * 60));
+  }
   const workedMinutes = getNumericWorkedMinutes(record);
   if (workedMinutes <= 0) return 0;
   const workedHours = workedMinutes / 60;
@@ -140,8 +143,19 @@ const getNumericOvertimeMinutes = (record, isHolidayOrSunday = false) => {
     return roundedOtMinutes > 0 ? roundedOtMinutes : 0;
   }
 
-  if (workedHours <= 8) return 0;
-  const overtimeHours = workedHours - 8;
+  let shiftHours = 8;
+  if (record.shift?.startTime && record.shift?.endTime) {
+    const [sh, sm] = String(record.shift.startTime).split(":").map(Number);
+    const [eh, em] = String(record.shift.endTime).split(":").map(Number);
+    if (!Number.isNaN(sh) && !Number.isNaN(sm) && !Number.isNaN(eh) && !Number.isNaN(em)) {
+      let diff = eh * 60 + em - (sh * 60 + sm);
+      if (diff <= 0) diff += 24 * 60;
+      shiftHours = parseFloat((diff / 60).toFixed(2));
+    }
+  }
+
+  if (workedHours <= shiftHours) return 0;
+  const overtimeHours = workedHours - shiftHours;
   const otMinutes = Math.round(overtimeHours * 60);
   const roundedOtMinutes = Math.floor(otMinutes / 15) * 15;
   return roundedOtMinutes > 0 ? roundedOtMinutes : 0;
@@ -435,20 +449,20 @@ const STATUS_META = {
 };
 
 const StatCard = ({ icon: Icon, label, value, bg, text, description, subColor = "text-muted-foreground/80" }) => (
-  <div className="h-full rounded-2xl bg-background border border-border card-shadow p-4 sm:p-5 flex items-center gap-3.5 sm:gap-4 transition-colors">
+  <div className="h-full rounded-2xl bg-background border border-border card-shadow p-3.5 sm:p-4 flex items-center gap-3 transition-colors">
     <div
-      className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${bg}`}
+      className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${bg}`}
     >
       <Icon className={`h-5 w-5 ${text}`} />
     </div>
 
     <div className="min-w-0 flex-1">
-      <div className="font-display text-2xl font-bold leading-none">
+      <div className="font-display text-xl sm:text-2xl font-bold leading-none">
         {value}
       </div>
 
-      <div className="text-xs text-muted-foreground mt-1 truncate">{label}</div>
-      <div className={`text-[11px] font-medium mt-0.5 min-h-[16px] leading-tight ${subColor}`}>
+      <div className="text-xs font-medium text-muted-foreground mt-1 leading-snug">{label}</div>
+      <div className={`text-[11px] font-medium mt-0.5 min-h-[16px] leading-tight whitespace-nowrap ${subColor}`}>
         {description || "\u00A0"}
       </div>
     </div>
@@ -588,8 +602,11 @@ const Attendance = () => {
   const individualTotals = records.reduce(
     (acc, rec) => {
       const isHol = isHolidayOrSundayRecord(rec);
-      acc.workedMinutes += getNumericWorkedMinutes(rec);
-      acc.otMinutes += getNumericOvertimeMinutes(rec, isHol);
+      const workedMins = getNumericWorkedMinutes(rec);
+      acc.workedMinutes += workedMins;
+      if (workedMins > 0 && rec.checkIn && rec.checkOut) {
+        acc.otMinutes += getNumericOvertimeMinutes(rec, isHol);
+      }
       return acc;
     },
     { workedMinutes: 0, otMinutes: 0 },
@@ -723,6 +740,20 @@ const Attendance = () => {
     });
   };
 
+  const renderLeaveReasonAction = (record) =>
+    record.leaveReason?.trim() ? (
+      <button
+        type="button"
+        onClick={() => setSelectedRecordForNote(record)}
+        className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary/50 px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+      >
+        <MessageSquare className="h-3.5 w-3.5" />
+        View Reason
+      </button>
+    ) : (
+      <span className="text-sm text-muted-foreground">—</span>
+    );
+
   const renderNoteModal = () => {
     if (!selectedRecordForNote) return null;
     return (
@@ -740,7 +771,9 @@ const Attendance = () => {
               <MessageSquare className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="font-display text-lg font-bold">Attendance Request Details</h3>
+              <h3 className="font-display text-lg font-bold">
+                {selectedRecordForNote.status === "ON_LEAVE" ? "Leave Reason" : "Attendance Request Details"}
+              </h3>
               <p className="text-xs text-muted-foreground">
                 {fmtDate(selectedRecordForNote.date)}
               </p>
@@ -748,7 +781,16 @@ const Attendance = () => {
           </div>
 
           <div className="space-y-3 max-h-[65vh] overflow-y-auto pr-1">
-            {selectedRecordForNote.note
+            {selectedRecordForNote.status === "ON_LEAVE" ? (
+              <div className="rounded-xl border border-border bg-secondary/20 p-4 space-y-1.5">
+                <p className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
+                  Employee Reason
+                </p>
+                <p className="text-sm font-medium text-foreground whitespace-pre-wrap break-words leading-relaxed">
+                  {selectedRecordForNote.leaveReason}
+                </p>
+              </div>
+            ) : selectedRecordForNote.note
               ?.split("|")
               .map((s) => s.trim())
               .filter((s) => s.length > 0 && !s.match(/^(?:Approved|Rejected)\s+by/i))
@@ -1143,7 +1185,9 @@ const Attendance = () => {
                         </td>
 
                         <td className="px-5 py-3 min-w-[280px] max-w-[360px]">
-                          {r.status === "ABSENT" ? (
+                          {r.status === "ON_LEAVE" ? (
+                            renderLeaveReasonAction(r)
+                          ) : r.status === "ABSENT" ? (
                             <span className="text-sm font-medium text-rose-600 dark:text-rose-400">
                               Absent
                             </span>
@@ -1185,8 +1229,8 @@ const Attendance = () => {
       </div>
     );
   }
-  // ── overtime page ──
-  if (showOvertime) {
+  // ── overtime page (removed) ──
+  if (false && showOvertime) {
     const overtimeRecords = records
       .map((r) => {
         const isHolOrSun = isHolidayOrSundayRecord(r);
@@ -1281,7 +1325,15 @@ const Attendance = () => {
           <StatCard
             icon={TrendingUp}
             label="Regular Hours"
-            value={`${REGULAR_HOURS} hrs/day`}
+            value={(() => {
+              const s = overtimeRecords.find((r) => r.shift?.startTime && r.shift?.endTime)?.shift;
+              if (!s) return `${REGULAR_HOURS} hrs/day`;
+              const [sh, sm] = String(s.startTime).split(":").map(Number);
+              const [eh, em] = String(s.endTime).split(":").map(Number);
+              let diff = eh * 60 + em - (sh * 60 + sm);
+              if (diff <= 0) diff += 24 * 60;
+              return `${parseFloat((diff / 60).toFixed(2))} hrs/day`;
+            })()}
             bg="bg-emerald-100"
             text="text-emerald-700"
           />
@@ -1295,7 +1347,7 @@ const Attendance = () => {
             </h2>
 
             <p className="text-xs text-muted-foreground mt-1">
-              Hours worked beyond {REGULAR_HOURS} hours are counted as overtime.
+              Hours worked beyond your assigned/default shift hours are counted as overtime.
             </p>
           </div>
 
@@ -1375,7 +1427,7 @@ const Attendance = () => {
                         {fmtWorkedHours(
                           isHolidayOrSundayRecord(r)
                             ? 0
-                            : getRegularHours(r.workedHours)
+                            : r.workedHours
                         )}
                       </td>
 
@@ -1532,15 +1584,9 @@ const Attendance = () => {
               : summary[key] ?? 0;
 
           return (
-            <button
+            <div
               key={key}
-              type="button"
-              onClick={() => handleStatusClick(key)}
-              className={`w-full h-full text-left rounded-2xl border transition-all ${
-                isActive
-                  ? "border-primary bg-primary/5 shadow-sm ring-2 ring-primary/20"
-                  : "border-border bg-background card-shadow hover:bg-secondary/40"
-              }`}
+              className="w-full h-full text-left rounded-2xl border border-border bg-background card-shadow transition-all"
             >
               <StatCard
                 icon={Icon}
@@ -1551,15 +1597,13 @@ const Attendance = () => {
                 description={description}
                 subColor={subColor}
               />
-            </button>
+            </div>
           );
         })}
 
         {/* Overtime Card */}
-        <button
-          type="button"
-          onClick={() => setShowOvertime(true)}
-          className="w-full h-full text-left rounded-2xl border border-orange-200 dark:border-orange-800/40 bg-orange-50/70 dark:bg-orange-950/20 card-shadow hover:bg-orange-100/70 dark:hover:bg-orange-900/30 transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-orange-300"
+        <div
+          className="w-full h-full text-left rounded-2xl border border-orange-200 dark:border-orange-800/40 bg-orange-50/70 dark:bg-orange-950/20 card-shadow transition-all"
         >
           <StatCard
             icon={Clock3}
@@ -1570,42 +1614,6 @@ const Attendance = () => {
             description={individualTotals.otMinutes > 0 ? `${fmtMinutesToHM(individualTotals.otMinutes)} OT` : ""}
             subColor="text-orange-700 dark:text-orange-300 font-semibold"
           />
-        </button>
-      </div>
-
-      {/* Worked hours card */}
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="rounded-2xl bg-background border border-border card-shadow px-5 py-4 flex items-center gap-4">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
-            <TrendingUp className="h-5 w-5 text-primary" />
-          </div>
-
-          <div>
-            <div className="font-display text-xl font-bold">
-              {fmtMinutesToHM(individualTotals.workedMinutes)}
-            </div>
-
-            <div className="text-xs text-muted-foreground">
-              Total worked hours this month
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-2xl bg-background border border-border card-shadow px-5 py-4 flex items-center gap-4">
-          <div className="w-10 h-10 rounded-xl bg-orange-100 flex items-center justify-center shrink-0">
-            <Clock3 className="h-5 w-5 text-orange-700" />
-          </div>
-
-          <div>
-            <div className="font-display text-xl font-bold">
-              {fmtMinutesToHM(individualTotals.otMinutes)}
-            </div>
-
-            <div className="text-xs text-muted-foreground">
-              Total overtime this month
-            </div>
-          </div>
         </div>
       </div>
 
@@ -2073,7 +2081,7 @@ const Attendance = () => {
                               </span>
                             </td>
                             <td className="px-5 py-3 min-w-[200px]">
-                              <span className="text-xs text-muted-foreground">{r.note || "Approved Leave"}</span>
+                              {renderLeaveReasonAction(r)}
                             </td>
                           </>
                         ) : (
@@ -2106,8 +2114,8 @@ const Attendance = () => {
 
                             <td className="px-4 py-3">
                               {rowOvertime > 0 ? (
-                                <span className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full font-semibold bg-orange-100 text-orange-700">
-                                  <Clock3 className="h-3.5 w-3.5" />
+                                <span className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full font-semibold bg-orange-100 text-orange-700 whitespace-nowrap">
+                                  <Clock3 className="h-3.5 w-3.5 shrink-0" />
                                   {fmtWorkedHours(rowOvertime)}
                                 </span>
                               ) : (
@@ -2118,9 +2126,13 @@ const Attendance = () => {
                             <td className="px-5 py-3">
                               <span
                                 title={meta.description || meta.label}
-                                className={`inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full font-medium ${meta.bg} ${meta.text}`}
+                                className={`inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full font-medium whitespace-nowrap ${meta.bg} ${meta.text}`}
                               >
-                                {r.status === "HOLIDAY" ? (r.note || meta.label) : meta.label}
+                                {r.status === "HOLIDAY"
+                                  ? String(r.note || "").toLowerCase().includes("sunday")
+                                    ? "Weekly Off"
+                                    : (r.note || meta.label)
+                                  : meta.label}
                               </span>
                             </td>
 
@@ -2164,21 +2176,6 @@ const Attendance = () => {
             </div>
           )}
 
-          {/* Table footer */}
-          <div className="px-4 py-3 bg-secondary/20 border-t border-border">
-            <div className="flex items-center justify-between gap-3 flex-wrap text-xs text-muted-foreground">
-              <span>
-                {records.length} record{records.length !== 1 ? "s" : ""} in{" "}
-                {MONTH_NAMES[month - 1]}
-              </span>
-              <span className="font-semibold text-foreground">
-                Total Worked: {fmtMinutesToHM(individualTotals.workedMinutes)}
-                {individualTotals.otMinutes > 0
-                  ? ` • Total OT: ${fmtMinutesToHM(individualTotals.otMinutes)}`
-                  : ""}
-              </span>
-            </div>
-          </div>
         </div>
       )}
       {/* Note Details Modal */}

@@ -3,6 +3,7 @@ import { ClipboardList, Loader2, RefreshCw, Plus, Pencil, Trash2, AlertTriangle,
 import { useNavigate, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { apiGet, apiPost, apiPut, apiDelete } from "../../lib/api.js";
+import { getCurrentAcademicYear, useAprilFirstRefresh } from "../../lib/academicYear.js";
 
 const emptyForm = {
   name: "",
@@ -30,18 +31,50 @@ const LeavePolicy = () => {
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [historyModal, setHistoryModal] = useState(null);
+
+  const openLeaveHistory = async (emp, balance) => {
+    setHistoryModal({
+      emp,
+      balance,
+      items: [],
+      loading: true,
+    });
+    try {
+      const employeeId = String(emp.id || "");
+      const employeeCode = String(emp.employeeCode || emp.employeeId || "");
+      const leaveTypeId = String(balance?.leaveTypeId || "");
+      if ((!employeeId && !employeeCode) || !leaveTypeId) {
+        throw new Error("Employee and leave type are required to load leave history.");
+      }
+
+      const params = new URLSearchParams({ leaveTypeId });
+      params.set(employeeId ? "employeeId" : "employeeCode", employeeId || employeeCode);
+      const res = await apiGet(`/leave/admin/history?${params.toString()}`);
+      if (!Array.isArray(res?.requests)) {
+        throw new Error("The leave history response was invalid.");
+      }
+      setHistoryModal({ emp, balance, items: res.requests, loading: false });
+    } catch (err) {
+      toast.error(err.message || "Failed to load leave history.");
+      setHistoryModal((prev) => (prev ? { ...prev, items: [], loading: false } : null));
+    }
+  };
   const [showEmpLeavesModal, setShowEmpLeavesModal] = useState(false);
   const [empLeavesLoading, setEmpLeavesLoading] = useState(false);
-  const [empLeavesData, setEmpLeavesData] = useState({ year: null, leaveTypes: [], employees: [] });
+  const [empLeavesData, setEmpLeavesData] = useState({ year: null, availableYears: [], leaveTypes: [], employees: [] });
+  const [selectedLeaveYear, setSelectedLeaveYear] = useState(() => getCurrentAcademicYear());
   const [empSearch, setEmpSearch] = useState("");
 
-  const openEmpLeavesModal = async () => {
+  const openEmpLeavesModal = async (yearOverride) => {
+    const targetYear = yearOverride ?? selectedLeaveYear;
     setShowEmpLeavesModal(true);
     setEmpLeavesLoading(true);
     try {
-      const data = await apiGet("/leave/admin/employee-balances");
+      const data = await apiGet(`/leave/admin/employee-balances?year=${targetYear}`);
       setEmpLeavesData({
         year: data.year,
+        availableYears: data.availableYears || [targetYear],
         leaveTypes: data.leaveTypes || [],
         employees: data.employees || [],
       });
@@ -73,6 +106,14 @@ const LeavePolicy = () => {
       await load();
     })();
   }, []);
+
+  useAprilFirstRefresh((newYear) => {
+    setSelectedLeaveYear(newYear);
+    load();
+    if (showEmpLeavesModal) {
+      openEmpLeavesModal(newYear);
+    }
+  });
 
   const resetForm = () => {
     setForm(emptyForm);
@@ -173,9 +214,21 @@ const LeavePolicy = () => {
               <div className="flex items-center gap-2.5">
                 <h1 className="font-display text-2xl font-bold">All Employees Leave List</h1>
                 {empLeavesData.year && (
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20">
-                    AY {empLeavesData.year}
-                  </span>
+                  <select
+                    value={selectedLeaveYear}
+                    onChange={(e) => {
+                      const yr = Number(e.target.value);
+                      setSelectedLeaveYear(yr);
+                      openEmpLeavesModal(yr);
+                    }}
+                    className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20 focus:outline-none cursor-pointer"
+                  >
+                    {(empLeavesData.availableYears?.length ? empLeavesData.availableYears : [empLeavesData.year]).map((yr) => (
+                      <option key={yr} value={yr}>
+                        AY {yr}-{String(yr + 1).slice(-2)}
+                      </option>
+                    ))}
+                  </select>
                 )}
               </div>
               <p className="text-sm text-muted-foreground">
@@ -279,7 +332,12 @@ const LeavePolicy = () => {
                             const barColor =
                               pct >= 100 ? "bg-destructive" : pct >= 60 ? "bg-amber-500" : "bg-emerald-500";
                             return (
-                              <td key={b.leaveTypeId} className="px-4 py-3.5 text-center whitespace-nowrap">
+                              <td
+                                key={b.leaveTypeId}
+                                onClick={() => openLeaveHistory(emp, b)}
+                                title="Click to view leave history"
+                                className="px-4 py-3.5 text-center whitespace-nowrap cursor-pointer hover:bg-secondary/50 transition-colors"
+                              >
                                 <div className="inline-flex flex-col items-center w-24">
                                   <div className="flex items-baseline gap-1">
                                     <span className="font-bold text-foreground text-sm">{b.used}</span>
@@ -303,6 +361,87 @@ const LeavePolicy = () => {
               </div>
             )}
           </div>
+          {historyModal && (
+            <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-card text-card-foreground border border-border rounded-2xl shadow-xl max-w-lg w-full max-h-[85vh] overflow-hidden flex flex-col">
+                <div className="flex items-center justify-between p-4 border-b border-border bg-secondary/20">
+                  <div>
+                    <h3 className="font-bold text-base text-foreground">
+                      {historyModal.emp?.fullName || historyModal.emp?.name || "Employee"} — Leave History
+                    </h3>
+                    <p className="text-xs text-muted-foreground">
+                      {historyModal.balance?.leaveTypeName || historyModal.balance?.code || "Leave"} • {historyModal.balance?.used ?? 0} used / {historyModal.balance?.allocated ?? 0} allocated
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryModal(null)}
+                    className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="p-4 overflow-y-auto flex-1">
+                  {historyModal.loading ? (
+                    <div className="py-8 text-center text-xs text-muted-foreground">Loading leave history...</div>
+                  ) : historyModal.items.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-muted-foreground">No leave history found for this leave type.</div>
+                  ) : (
+                    <div className="overflow-x-auto rounded-xl border border-border">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="border-b border-border bg-secondary/30 text-left text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                            <th className="px-3 py-2.5">S.No</th>
+                            <th className="px-3 py-2.5">Request Create Date</th>
+                            <th className="px-3 py-2.5">Leave Days (When To)</th>
+                            <th className="px-3 py-2.5">Reason</th>
+                            <th className="px-3 py-2.5">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {historyModal.items.map((lr, idx) => (
+                            <tr key={lr.id || idx} className="hover:bg-secondary/20">
+                              <td className="px-3 py-2.5 font-medium text-muted-foreground">{idx + 1}</td>
+                              <td className="px-3 py-2.5 text-foreground whitespace-nowrap">
+                                {lr.createdAt ? new Date(lr.createdAt).toLocaleDateString("en-IN") : "—"}
+                              </td>
+                              <td className="px-3 py-2.5 text-foreground">
+                                <div className="font-semibold">
+                                  {lr.startDate ? new Date(lr.startDate).toLocaleDateString("en-IN") : "—"}
+                                  {lr.endDate && lr.endDate !== lr.startDate
+                                    ? ` → ${new Date(lr.endDate).toLocaleDateString("en-IN")}`
+                                    : ""}
+                                </div>
+                                <div className="text-[11px] text-muted-foreground">
+                                  {lr.days ?? lr.totalDays ?? "—"} day(s)
+                                </div>
+                              </td>
+                              <td className="px-3 py-2.5 text-muted-foreground max-w-[200px] break-words">
+                                {lr.reason || lr.comment || "—"}
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                                    lr.status === "APPROVED"
+                                      ? "bg-emerald-100 text-emerald-700"
+                                      : lr.status === "REJECTED"
+                                      ? "bg-rose-100 text-rose-700"
+                                      : "bg-amber-100 text-amber-700"
+                                  }`}
+                                >
+                                  {lr.status || "PENDING"}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -603,9 +742,21 @@ const LeavePolicy = () => {
               <div className="flex items-center gap-2.5">
                 <h1 className="font-display text-2xl font-bold">All Employees Leave List</h1>
                 {empLeavesData.year && (
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20">
-                    AY {empLeavesData.year}
-                  </span>
+                  <select
+                    value={selectedLeaveYear}
+                    onChange={(e) => {
+                      const yr = Number(e.target.value);
+                      setSelectedLeaveYear(yr);
+                      openEmpLeavesModal(yr);
+                    }}
+                    className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20 focus:outline-none cursor-pointer"
+                  >
+                    {(empLeavesData.availableYears?.length ? empLeavesData.availableYears : [empLeavesData.year]).map((yr) => (
+                      <option key={yr} value={yr}>
+                        AY {yr}-{String(yr + 1).slice(-2)}
+                      </option>
+                    ))}
+                  </select>
                 )}
               </div>
               <p className="text-sm text-muted-foreground">
@@ -709,7 +860,12 @@ const LeavePolicy = () => {
                             const barColor =
                               pct >= 100 ? "bg-destructive" : pct >= 60 ? "bg-amber-500" : "bg-emerald-500";
                             return (
-                              <td key={b.leaveTypeId} className="px-4 py-3.5 text-center whitespace-nowrap">
+                              <td
+                                key={b.leaveTypeId}
+                                onClick={() => openLeaveHistory(emp, b)}
+                                title="Click to view leave history"
+                                className="px-4 py-3.5 text-center whitespace-nowrap cursor-pointer hover:bg-secondary/50 transition-colors"
+                              >
                                 <div className="inline-flex flex-col items-center w-24">
                                   <div className="flex items-baseline gap-1">
                                     <span className="font-bold text-foreground text-sm">{b.used}</span>
@@ -733,6 +889,87 @@ const LeavePolicy = () => {
               </div>
             )}
           </div>
+          {historyModal && (
+            <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-card text-card-foreground border border-border rounded-2xl shadow-xl max-w-lg w-full max-h-[85vh] overflow-hidden flex flex-col">
+                <div className="flex items-center justify-between p-4 border-b border-border bg-secondary/20">
+                  <div>
+                    <h3 className="font-bold text-base text-foreground">
+                      {historyModal.emp?.fullName || historyModal.emp?.name || "Employee"} — Leave History
+                    </h3>
+                    <p className="text-xs text-muted-foreground">
+                      {historyModal.balance?.leaveTypeName || historyModal.balance?.code || "Leave"} • {historyModal.balance?.used ?? 0} used / {historyModal.balance?.allocated ?? 0} allocated
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryModal(null)}
+                    className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="p-4 overflow-y-auto flex-1">
+                  {historyModal.loading ? (
+                    <div className="py-8 text-center text-xs text-muted-foreground">Loading leave history...</div>
+                  ) : historyModal.items.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-muted-foreground">No leave history found for this leave type.</div>
+                  ) : (
+                    <div className="overflow-x-auto rounded-xl border border-border">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="border-b border-border bg-secondary/30 text-left text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                            <th className="px-3 py-2.5">S.No</th>
+                            <th className="px-3 py-2.5">Request Create Date</th>
+                            <th className="px-3 py-2.5">Leave Days (When To)</th>
+                            <th className="px-3 py-2.5">Reason</th>
+                            <th className="px-3 py-2.5">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {historyModal.items.map((lr, idx) => (
+                            <tr key={lr.id || idx} className="hover:bg-secondary/20">
+                              <td className="px-3 py-2.5 font-medium text-muted-foreground">{idx + 1}</td>
+                              <td className="px-3 py-2.5 text-foreground whitespace-nowrap">
+                                {lr.createdAt ? new Date(lr.createdAt).toLocaleDateString("en-IN") : "—"}
+                              </td>
+                              <td className="px-3 py-2.5 text-foreground">
+                                <div className="font-semibold">
+                                  {lr.startDate ? new Date(lr.startDate).toLocaleDateString("en-IN") : "—"}
+                                  {lr.endDate && lr.endDate !== lr.startDate
+                                    ? ` → ${new Date(lr.endDate).toLocaleDateString("en-IN")}`
+                                    : ""}
+                                </div>
+                                <div className="text-[11px] text-muted-foreground">
+                                  {lr.days ?? lr.totalDays ?? "—"} day(s)
+                                </div>
+                              </td>
+                              <td className="px-3 py-2.5 text-muted-foreground max-w-[200px] break-words">
+                                {lr.reason || lr.comment || "—"}
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                                    lr.status === "APPROVED"
+                                      ? "bg-emerald-100 text-emerald-700"
+                                      : lr.status === "REJECTED"
+                                      ? "bg-rose-100 text-rose-700"
+                                      : "bg-amber-100 text-amber-700"
+                                  }`}
+                                >
+                                  {lr.status || "PENDING"}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -813,9 +1050,21 @@ const LeavePolicy = () => {
               <div className="flex items-center gap-2.5">
                 <h1 className="font-display text-2xl font-bold">All Employees Leave List</h1>
                 {empLeavesData.year && (
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20">
-                    AY {empLeavesData.year}
-                  </span>
+                  <select
+                    value={selectedLeaveYear}
+                    onChange={(e) => {
+                      const yr = Number(e.target.value);
+                      setSelectedLeaveYear(yr);
+                      openEmpLeavesModal(yr);
+                    }}
+                    className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20 focus:outline-none cursor-pointer"
+                  >
+                    {(empLeavesData.availableYears?.length ? empLeavesData.availableYears : [empLeavesData.year]).map((yr) => (
+                      <option key={yr} value={yr}>
+                        AY {yr}-{String(yr + 1).slice(-2)}
+                      </option>
+                    ))}
+                  </select>
                 )}
               </div>
               <p className="text-sm text-muted-foreground">
@@ -919,7 +1168,12 @@ const LeavePolicy = () => {
                             const barColor =
                               pct >= 100 ? "bg-destructive" : pct >= 60 ? "bg-amber-500" : "bg-emerald-500";
                             return (
-                              <td key={b.leaveTypeId} className="px-4 py-3.5 text-center whitespace-nowrap">
+                              <td
+                                key={b.leaveTypeId}
+                                onClick={() => openLeaveHistory(emp, b)}
+                                title="Click to view leave history"
+                                className="px-4 py-3.5 text-center whitespace-nowrap cursor-pointer hover:bg-secondary/50 transition-colors"
+                              >
                                 <div className="inline-flex flex-col items-center w-24">
                                   <div className="flex items-baseline gap-1">
                                     <span className="font-bold text-foreground text-sm">{b.used}</span>
@@ -943,6 +1197,87 @@ const LeavePolicy = () => {
               </div>
             )}
           </div>
+          {historyModal && (
+            <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-card text-card-foreground border border-border rounded-2xl shadow-xl max-w-lg w-full max-h-[85vh] overflow-hidden flex flex-col">
+                <div className="flex items-center justify-between p-4 border-b border-border bg-secondary/20">
+                  <div>
+                    <h3 className="font-bold text-base text-foreground">
+                      {historyModal.emp?.fullName || historyModal.emp?.name || "Employee"} — Leave History
+                    </h3>
+                    <p className="text-xs text-muted-foreground">
+                      {historyModal.balance?.leaveTypeName || historyModal.balance?.code || "Leave"} • {historyModal.balance?.used ?? 0} used / {historyModal.balance?.allocated ?? 0} allocated
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryModal(null)}
+                    className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="p-4 overflow-y-auto flex-1">
+                  {historyModal.loading ? (
+                    <div className="py-8 text-center text-xs text-muted-foreground">Loading leave history...</div>
+                  ) : historyModal.items.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-muted-foreground">No leave history found for this leave type.</div>
+                  ) : (
+                    <div className="overflow-x-auto rounded-xl border border-border">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="border-b border-border bg-secondary/30 text-left text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                            <th className="px-3 py-2.5">S.No</th>
+                            <th className="px-3 py-2.5">Request Create Date</th>
+                            <th className="px-3 py-2.5">Leave Days (When To)</th>
+                            <th className="px-3 py-2.5">Reason</th>
+                            <th className="px-3 py-2.5">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {historyModal.items.map((lr, idx) => (
+                            <tr key={lr.id || idx} className="hover:bg-secondary/20">
+                              <td className="px-3 py-2.5 font-medium text-muted-foreground">{idx + 1}</td>
+                              <td className="px-3 py-2.5 text-foreground whitespace-nowrap">
+                                {lr.createdAt ? new Date(lr.createdAt).toLocaleDateString("en-IN") : "—"}
+                              </td>
+                              <td className="px-3 py-2.5 text-foreground">
+                                <div className="font-semibold">
+                                  {lr.startDate ? new Date(lr.startDate).toLocaleDateString("en-IN") : "—"}
+                                  {lr.endDate && lr.endDate !== lr.startDate
+                                    ? ` → ${new Date(lr.endDate).toLocaleDateString("en-IN")}`
+                                    : ""}
+                                </div>
+                                <div className="text-[11px] text-muted-foreground">
+                                  {lr.days ?? lr.totalDays ?? "—"} day(s)
+                                </div>
+                              </td>
+                              <td className="px-3 py-2.5 text-muted-foreground max-w-[200px] break-words">
+                                {lr.reason || lr.comment || "—"}
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                                    lr.status === "APPROVED"
+                                      ? "bg-emerald-100 text-emerald-700"
+                                      : lr.status === "REJECTED"
+                                      ? "bg-rose-100 text-rose-700"
+                                      : "bg-amber-100 text-amber-700"
+                                  }`}
+                                >
+                                  {lr.status || "PENDING"}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -991,9 +1326,21 @@ const LeavePolicy = () => {
               <div className="flex items-center gap-2.5">
                 <h1 className="font-display text-2xl font-bold">All Employees Leave List</h1>
                 {empLeavesData.year && (
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20">
-                    AY {empLeavesData.year}
-                  </span>
+                  <select
+                    value={selectedLeaveYear}
+                    onChange={(e) => {
+                      const yr = Number(e.target.value);
+                      setSelectedLeaveYear(yr);
+                      openEmpLeavesModal(yr);
+                    }}
+                    className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20 focus:outline-none cursor-pointer"
+                  >
+                    {(empLeavesData.availableYears?.length ? empLeavesData.availableYears : [empLeavesData.year]).map((yr) => (
+                      <option key={yr} value={yr}>
+                        AY {yr}-{String(yr + 1).slice(-2)}
+                      </option>
+                    ))}
+                  </select>
                 )}
               </div>
               <p className="text-sm text-muted-foreground">
@@ -1097,7 +1444,12 @@ const LeavePolicy = () => {
                             const barColor =
                               pct >= 100 ? "bg-destructive" : pct >= 60 ? "bg-amber-500" : "bg-emerald-500";
                             return (
-                              <td key={b.leaveTypeId} className="px-4 py-3.5 text-center whitespace-nowrap">
+                              <td
+                                key={b.leaveTypeId}
+                                onClick={() => openLeaveHistory(emp, b)}
+                                title="Click to view leave history"
+                                className="px-4 py-3.5 text-center whitespace-nowrap cursor-pointer hover:bg-secondary/50 transition-colors"
+                              >
                                 <div className="inline-flex flex-col items-center w-24">
                                   <div className="flex items-baseline gap-1">
                                     <span className="font-bold text-foreground text-sm">{b.used}</span>
@@ -1121,6 +1473,87 @@ const LeavePolicy = () => {
               </div>
             )}
           </div>
+          {historyModal && (
+            <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-card text-card-foreground border border-border rounded-2xl shadow-xl max-w-lg w-full max-h-[85vh] overflow-hidden flex flex-col">
+                <div className="flex items-center justify-between p-4 border-b border-border bg-secondary/20">
+                  <div>
+                    <h3 className="font-bold text-base text-foreground">
+                      {historyModal.emp?.fullName || historyModal.emp?.name || "Employee"} — Leave History
+                    </h3>
+                    <p className="text-xs text-muted-foreground">
+                      {historyModal.balance?.leaveTypeName || historyModal.balance?.code || "Leave"} • {historyModal.balance?.used ?? 0} used / {historyModal.balance?.allocated ?? 0} allocated
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryModal(null)}
+                    className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="p-4 overflow-y-auto flex-1">
+                  {historyModal.loading ? (
+                    <div className="py-8 text-center text-xs text-muted-foreground">Loading leave history...</div>
+                  ) : historyModal.items.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-muted-foreground">No leave history found for this leave type.</div>
+                  ) : (
+                    <div className="overflow-x-auto rounded-xl border border-border">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="border-b border-border bg-secondary/30 text-left text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                            <th className="px-3 py-2.5">S.No</th>
+                            <th className="px-3 py-2.5">Request Create Date</th>
+                            <th className="px-3 py-2.5">Leave Days (When To)</th>
+                            <th className="px-3 py-2.5">Reason</th>
+                            <th className="px-3 py-2.5">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {historyModal.items.map((lr, idx) => (
+                            <tr key={lr.id || idx} className="hover:bg-secondary/20">
+                              <td className="px-3 py-2.5 font-medium text-muted-foreground">{idx + 1}</td>
+                              <td className="px-3 py-2.5 text-foreground whitespace-nowrap">
+                                {lr.createdAt ? new Date(lr.createdAt).toLocaleDateString("en-IN") : "—"}
+                              </td>
+                              <td className="px-3 py-2.5 text-foreground">
+                                <div className="font-semibold">
+                                  {lr.startDate ? new Date(lr.startDate).toLocaleDateString("en-IN") : "—"}
+                                  {lr.endDate && lr.endDate !== lr.startDate
+                                    ? ` → ${new Date(lr.endDate).toLocaleDateString("en-IN")}`
+                                    : ""}
+                                </div>
+                                <div className="text-[11px] text-muted-foreground">
+                                  {lr.days ?? lr.totalDays ?? "—"} day(s)
+                                </div>
+                              </td>
+                              <td className="px-3 py-2.5 text-muted-foreground max-w-[200px] break-words">
+                                {lr.reason || lr.comment || "—"}
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                                    lr.status === "APPROVED"
+                                      ? "bg-emerald-100 text-emerald-700"
+                                      : lr.status === "REJECTED"
+                                      ? "bg-rose-100 text-rose-700"
+                                      : "bg-amber-100 text-amber-700"
+                                  }`}
+                                >
+                                  {lr.status || "PENDING"}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -1181,9 +1614,21 @@ const LeavePolicy = () => {
               <div className="flex items-center gap-2.5">
                 <h1 className="font-display text-2xl font-bold">All Employees Leave List</h1>
                 {empLeavesData.year && (
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20">
-                    AY {empLeavesData.year}
-                  </span>
+                  <select
+                    value={selectedLeaveYear}
+                    onChange={(e) => {
+                      const yr = Number(e.target.value);
+                      setSelectedLeaveYear(yr);
+                      openEmpLeavesModal(yr);
+                    }}
+                    className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20 focus:outline-none cursor-pointer"
+                  >
+                    {(empLeavesData.availableYears?.length ? empLeavesData.availableYears : [empLeavesData.year]).map((yr) => (
+                      <option key={yr} value={yr}>
+                        AY {yr}-{String(yr + 1).slice(-2)}
+                      </option>
+                    ))}
+                  </select>
                 )}
               </div>
               <p className="text-sm text-muted-foreground">
@@ -1287,7 +1732,12 @@ const LeavePolicy = () => {
                             const barColor =
                               pct >= 100 ? "bg-destructive" : pct >= 60 ? "bg-amber-500" : "bg-emerald-500";
                             return (
-                              <td key={b.leaveTypeId} className="px-4 py-3.5 text-center whitespace-nowrap">
+                              <td
+                                key={b.leaveTypeId}
+                                onClick={() => openLeaveHistory(emp, b)}
+                                title="Click to view leave history"
+                                className="px-4 py-3.5 text-center whitespace-nowrap cursor-pointer hover:bg-secondary/50 transition-colors"
+                              >
                                 <div className="inline-flex flex-col items-center w-24">
                                   <div className="flex items-baseline gap-1">
                                     <span className="font-bold text-foreground text-sm">{b.used}</span>
@@ -1311,13 +1761,99 @@ const LeavePolicy = () => {
               </div>
             )}
           </div>
+          {historyModal && (
+            <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-card text-card-foreground border border-border rounded-2xl shadow-xl max-w-lg w-full max-h-[85vh] overflow-hidden flex flex-col">
+                <div className="flex items-center justify-between p-4 border-b border-border bg-secondary/20">
+                  <div>
+                    <h3 className="font-bold text-base text-foreground">
+                      {historyModal.emp?.fullName || historyModal.emp?.name || "Employee"} — Leave History
+                    </h3>
+                    <p className="text-xs text-muted-foreground">
+                      {historyModal.balance?.leaveTypeName || historyModal.balance?.code || "Leave"} • {historyModal.balance?.used ?? 0} used / {historyModal.balance?.allocated ?? 0} allocated
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryModal(null)}
+                    className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="p-4 overflow-y-auto flex-1">
+                  {historyModal.loading ? (
+                    <div className="py-8 text-center text-xs text-muted-foreground">Loading leave history...</div>
+                  ) : historyModal.items.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-muted-foreground">No leave history found for this leave type.</div>
+                  ) : (
+                    <div className="overflow-x-auto rounded-xl border border-border">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="border-b border-border bg-secondary/30 text-left text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                            <th className="px-3 py-2.5">S.No</th>
+                            <th className="px-3 py-2.5">Request Create Date</th>
+                            <th className="px-3 py-2.5">Leave Days (When To)</th>
+                            <th className="px-3 py-2.5">Reason</th>
+                            <th className="px-3 py-2.5">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {historyModal.items.map((lr, idx) => (
+                            <tr key={lr.id || idx} className="hover:bg-secondary/20">
+                              <td className="px-3 py-2.5 font-medium text-muted-foreground">{idx + 1}</td>
+                              <td className="px-3 py-2.5 text-foreground whitespace-nowrap">
+                                {lr.createdAt ? new Date(lr.createdAt).toLocaleDateString("en-IN") : "—"}
+                              </td>
+                              <td className="px-3 py-2.5 text-foreground">
+                                <div className="font-semibold">
+                                  {lr.startDate ? new Date(lr.startDate).toLocaleDateString("en-IN") : "—"}
+                                  {lr.endDate && lr.endDate !== lr.startDate
+                                    ? ` → ${new Date(lr.endDate).toLocaleDateString("en-IN")}`
+                                    : ""}
+                                </div>
+                                <div className="text-[11px] text-muted-foreground">
+                                  {lr.days ?? lr.totalDays ?? "—"} day(s)
+                                </div>
+                              </td>
+                              <td className="px-3 py-2.5 text-muted-foreground max-w-[200px] break-words">
+                                {lr.reason || lr.comment || "—"}
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                                    lr.status === "APPROVED"
+                                      ? "bg-emerald-100 text-emerald-700"
+                                      : lr.status === "REJECTED"
+                                      ? "bg-rose-100 text-rose-700"
+                                      : "bg-amber-100 text-amber-700"
+                                  }`}
+                                >
+                                  {lr.status || "PENDING"}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );
   }
 
   return (
-                                  <td key={b.leaveTypeId} className="px-4 py-3.5 text-center whitespace-nowrap">
+                                  <td
+                                key={b.leaveTypeId}
+                                onClick={() => openLeaveHistory(emp, b)}
+                                title="Click to view leave history"
+                                className="px-4 py-3.5 text-center whitespace-nowrap cursor-pointer hover:bg-secondary/50 transition-colors"
+                              >
                                     <div className="inline-flex flex-col items-center w-24">
                                       <div className="flex items-baseline gap-1">
                                         <span className="font-bold text-foreground text-sm">{b.used}</span>

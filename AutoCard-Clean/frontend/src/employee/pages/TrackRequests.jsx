@@ -1489,39 +1489,42 @@ const TrackRequests = ({ isAdmin = false }) => {
 
       const leaveRequests =
         leaveResult.status === "fulfilled"
-          ? (leaveResult.value.requests || []).map((request) => ({
-              id: `leave-${request.id}`,
-              type: "LEAVE",
-              subject: `${request.leaveType?.name || "Leave"} request`,
-              leaveTypeName: request.leaveType?.name || "Leave",
-              startDate: request.startDate,
-              endDate: request.endDate,
-              totalDays: request.totalDays,
-              reason: request.reason || "",
-              status: normalizeStatus(request.status, request.reason, request.reviewNote),
-              createdAt: request.createdAt,
-              reviewedAt: request.reviewedAt || null,
-              description: (() => {
-                const fmt = (d) =>
-                  d
-                    ? new Date(d).toLocaleDateString("en-GB", {
-                        day: "2-digit",
-                        month: "short",
-                        year: "numeric",
-                      })
-                    : "";
-                const s = fmt(request.startDate);
-                const e = fmt(request.endDate);
-                const dateStr = s ? (e && s !== e ? `${s} - ${e}` : s) : "—";
-                const dayLabel = Number(request.totalDays) === 1 ? "day" : "days";
-                return (
-                  `Leave Date: ${dateStr}\nLeave Days: ${request.totalDays} ${dayLabel}` +
-                  (request.reason ? `\nReason: ${request.reason}` : "")
-                );
-              })(),
-              reviewNote: request.reviewNote,
-              employee: request.employee || currentEmployeeInfo,
-            }))
+          ? (leaveResult.value.requests || []).map((request) => {
+              const reason = String(request.reason || "").trim();
+              return {
+                id: `leave-${request.id}`,
+                type: "LEAVE",
+                subject: `${request.leaveType?.name || "Leave"} request`,
+                leaveTypeName: request.leaveType?.name || "Leave",
+                startDate: request.startDate,
+                endDate: request.endDate,
+                totalDays: request.totalDays,
+                reason,
+                status: normalizeStatus(request.status, reason, request.reviewNote),
+                createdAt: request.createdAt,
+                reviewedAt: request.reviewedAt || null,
+                description: (() => {
+                  const fmt = (d) =>
+                    d
+                      ? new Date(d).toLocaleDateString("en-GB", {
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
+                        })
+                      : "";
+                  const s = fmt(request.startDate);
+                  const e = fmt(request.endDate);
+                  const dateStr = s ? (e && s !== e ? `${s} - ${e}` : s) : "—";
+                  const dayLabel = Number(request.totalDays) === 1 ? "day" : "days";
+                  return (
+                    `Leave Date: ${dateStr}\nLeave Days: ${request.totalDays} ${dayLabel}` +
+                    (reason ? `\nReason: ${reason}` : "")
+                  );
+                })(),
+                reviewNote: request.reviewNote,
+                employee: request.employee || currentEmployeeInfo,
+              };
+            })
           : [];
 
       // ------------------------------------------------------------

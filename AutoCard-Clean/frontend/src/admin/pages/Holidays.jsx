@@ -3,6 +3,7 @@ import { CalendarDays, Loader2, RefreshCw, Plus, Pencil, Trash2, AlertTriangle, 
 import { useNavigate, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { apiGet, apiPost, apiPut, apiDelete } from "../../lib/api.js";
+import { useAprilFirstRefresh } from "../../lib/academicYear.js";
 
 const emptyForm = {
   name: "",
@@ -90,6 +91,12 @@ const Holidays = () => {
     setLoading(true);
     load(selectedFiscalYear);
   };
+
+  useAprilFirstRefresh(async (newYear) => {
+    const currentFY = await loadFiscalYearInfo();
+    setSelectedFiscalYear(currentFY || newYear);
+    load(currentFY || newYear);
+  });
 
   useEffect(() => {
     (async () => {

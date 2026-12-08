@@ -106,7 +106,40 @@ router.get("/", async (req, res) => {
           date: "asc",
         },
       });
-      console.log(`✅ [GET /api/holidays] Found ${holidays.length} DB holidays for fiscal year ${year}`);
+
+      // Project recurring holidays (isRecurring: true) into the requested fiscal year
+      // Exclude auto-generated Weekly Off Sundays since autoSundays generates them for the range
+      const recurringHolidays = await prisma.holiday.findMany({
+        where: {
+          isRecurring: true,
+          NOT: [
+            { name: { contains: "Weekly Off" } },
+            { name: { contains: "Sunday" } },
+          ],
+        },
+      });
+      const existingKeys = new Set(
+        holidays.map((h) => `${new Date(h.date).toISOString().slice(0, 10)}::${(h.name || "").toLowerCase()}`)
+      );
+      for (const rh of recurringHolidays) {
+        const orig = new Date(rh.date);
+        const month = orig.getUTCMonth(); // 0-11
+        const day = orig.getUTCDate();
+        const targetCalYear = month >= 3 ? year : year + 1;
+        const projectedDate = new Date(Date.UTC(targetCalYear, month, day, 0, 0, 0, 0));
+        const dateKey = projectedDate.toISOString().slice(0, 10);
+        const dedupKey = `${dateKey}::${(rh.name || "").toLowerCase()}`;
+        if (!existingKeys.has(dedupKey) && projectedDate >= startDate && projectedDate <= endDate) {
+          existingKeys.add(dedupKey);
+          holidays.push({
+            ...rh,
+            id: `${rh.id}-rec-${targetCalYear}`,
+            date: projectedDate,
+          });
+        }
+      }
+      holidays.sort((a, b) => new Date(a.date) - new Date(b.date));
+      console.log(`✅ [GET /api/holidays] Found ${holidays.length} DB+recurring holidays for fiscal year ${year}`);
     } else {
       const currentYear = getCurrentFiscalYear();
       const { startDate, endDate } = getFiscalYearRange(currentYear);

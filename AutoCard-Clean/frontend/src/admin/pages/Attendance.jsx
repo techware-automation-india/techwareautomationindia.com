@@ -151,7 +151,7 @@ const getNumericWorkedMinutes = (record) => {
 };
 
 const getNumericOvertimeMinutes = (record, isHolidayOrSunday = false) => {
-  if (!record) return 0;
+  if (!record || !record.checkIn || !record.checkOut) return 0;
   if (record.overtimeHours != null && Number.isFinite(Number(record.overtimeHours))) {
     return Math.max(0, Math.round(Number(record.overtimeHours) * 60));
   }
@@ -3245,7 +3245,7 @@ const getRequestTypeInfo = (request, attendanceRecord) => {
                       <th className="py-2 pr-4">Check Out</th>
                       <th className="py-2 pr-4">Worked Hours</th>
                       <th className="py-2 pr-4">OT Hours</th>
-                      <th className="py-2 pr-4">Location</th>
+                      <th className="py-2 pr-4">Location / Reason</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -3362,7 +3362,7 @@ const getRequestTypeInfo = (request, attendanceRecord) => {
                                     </button>
                                   </div>
                                 ) : (
-                                  <span className="text-xs text-muted-foreground truncate block" title={rec.note || "—"}>
+                                  <span className="text-sm font-semibold text-foreground truncate block" title={rec.note || "—"}>
                                     {rec.note ? rec.note.replace(/(Checkin:|Checkout:)/g, "").trim() : "—"}
                                   </span>
                                 )}
@@ -5408,7 +5408,7 @@ const getRequestTypeInfo = (request, attendanceRecord) => {
                               </td>
                               <td className="px-4 py-3 whitespace-nowrap">
                                 {rec.status === "HOLIDAY" ? (
-                                  <span className="text-xs text-muted-foreground">{rec.note || "Holiday"}</span>
+                                  <span className="text-sm font-semibold text-foreground">{rec.note || "Holiday"}</span>
                                 ) : hasSubmittedReason(rec.note) ? (
                                   <button
                                     type="button"
@@ -5439,27 +5439,6 @@ const getRequestTypeInfo = (request, attendanceRecord) => {
                   </div>
                 )}
               </div>
-            </div>
-          )}
-
-          {/* Legend for individual employee monthly calendar view */}
-          {!isAllEmployees && (
-            <div className="flex flex-wrap gap-4 pt-2">
-              {Object.entries(statusMeta).map(([key, meta]) => (
-                <div
-                  key={key}
-                  className="flex items-center gap-1.5 text-xs text-muted-foreground"
-                  title={meta.description || meta.label}
-                >
-                  <span className={`w-3 h-3 rounded-full ${meta.dot}`} />
-                  <span>{meta.label}</span>
-                  {meta.description && (
-                    <span className="text-[11px] text-muted-foreground/75">
-                      ({meta.description})
-                    </span>
-                  )}
-                </div>
-              ))}
             </div>
           )}
         </>

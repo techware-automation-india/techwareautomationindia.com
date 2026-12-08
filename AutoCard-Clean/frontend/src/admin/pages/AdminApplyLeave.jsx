@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { getCurrentAcademicYear, useAprilFirstRefresh } from "../../lib/academicYear.js";
 import {
   ArrowLeft,
   CalendarDays,
@@ -59,6 +60,14 @@ const AdminApplyLeave = () => {
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [historyTarget, setHistoryTarget] = useState(null);
   const [showHolidaysModal, setShowHolidaysModal] = useState(false);
+  const currentAcademicYear = getCurrentAcademicYear();
+  const [selectedFiscalYear, setSelectedFiscalYear] = useState(currentAcademicYear);
+  const fiscalYearOptions = [
+    currentAcademicYear + 1,
+    currentAcademicYear,
+    currentAcademicYear - 1,
+    currentAcademicYear - 2,
+  ];
 
   const [form, setForm] = useState({
     leaveTypeId: "",
@@ -67,13 +76,13 @@ const AdminApplyLeave = () => {
     comment: "",
   });
 
-  const loadData = async () => {
+  const loadData = async (fiscalYear = selectedFiscalYear) => {
     try {
       const [balRes, typesRes, holRes, myRes] = await Promise.all([
-        apiGet("/leave/balances").catch(() => ({ balances: [] })),
+        apiGet(`/leave/balances?year=${fiscalYear}`).catch(() => ({ balances: [] })),
         apiGet("/leave/types").catch(() => ({ leaveTypes: [] })),
-        apiGet("/holidays").catch(() => ({ holidays: [] })),
-        apiGet("/leave/my").catch(() => ({ requests: [] })),
+        apiGet(`/holidays?fiscalYear=${fiscalYear}`).catch(() => ({ holidays: [] })),
+        apiGet(`/leave/my?year=${fiscalYear}`).catch(() => ({ requests: [] })),
       ]);
       setBalances(balRes.balances || []);
       setLeaveTypes(typesRes.leaveTypes || []);
@@ -87,8 +96,13 @@ const AdminApplyLeave = () => {
   };
 
   useEffect(() => {
-    loadData();
+    loadData(selectedFiscalYear);
   }, []);
+
+  useAprilFirstRefresh((newYear) => {
+    setSelectedFiscalYear(newYear);
+    loadData(newYear);
+  });
 
   const handleApply = async (e) => {
     e.preventDefault();
@@ -146,24 +160,42 @@ const AdminApplyLeave = () => {
   return (
     <div className="max-w-5xl mx-auto space-y-8 py-4">
       {/* Header */}
-      <div className="flex items-center gap-4">
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          className="rounded-lg border border-border p-2 text-muted-foreground hover:bg-secondary transition-colors"
-          aria-label="Back"
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            className="rounded-lg border border-border p-2 text-muted-foreground hover:bg-secondary transition-colors"
+            aria-label="Back"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+          <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center">
+            <CalendarDays className="h-6 w-6 text-primary" />
+          </div>
+          <div>
+            <h1 className="font-display text-2xl font-bold">Apply for Leave</h1>
+            <p className="text-sm text-muted-foreground">
+              Submit your leave application for approval.
+            </p>
+          </div>
+        </div>
+        <select
+          value={selectedFiscalYear}
+          onChange={(e) => {
+            const yr = Number(e.target.value);
+            setSelectedFiscalYear(yr);
+            loadData(yr);
+          }}
+          aria-label="Select Academic Year"
+          className="rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 cursor-pointer"
         >
-          <ArrowLeft className="h-4 w-4" />
-        </button>
-        <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center">
-          <CalendarDays className="h-6 w-6 text-primary" />
-        </div>
-        <div>
-          <h1 className="font-display text-2xl font-bold">Apply for Leave</h1>
-          <p className="text-sm text-muted-foreground">
-            Submit your leave application for approval.
-          </p>
-        </div>
+          {fiscalYearOptions.map((yr) => (
+            <option key={yr} value={yr}>
+              AY {yr}-{String(yr + 1).slice(-2)}
+            </option>
+          ))}
+        </select>
       </div>
 
       {/* TOP DIV: Your Leave Balances & Company Holidays Grid Cards */}

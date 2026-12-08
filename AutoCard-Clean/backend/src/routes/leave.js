@@ -137,7 +137,8 @@ router.get("/balances", requireAuth, async (req, res) => {
     const profile = await ensureUserProfile(req.user);
     if (!profile) return res.status(404).json({ message: "Employee profile not found." });
 
-    const year = getAcademicYear(new Date());
+    const parsedYear = Number.parseInt(String(req.query.year ?? ""), 10);
+    const year = Number.isInteger(parsedYear) ? parsedYear : getAcademicYear(new Date());
     const leaveTypes = await prisma.leaveType.findMany({ where: { isActive: true } });
 
     // Upsert balances for every active leave type so they always appear
@@ -172,8 +173,17 @@ router.get("/my", requireAuth, async (req, res) => {
     const profile = await ensureUserProfile(req.user);
     if (!profile) return res.status(404).json({ message: "Employee profile not found." });
 
+    const parsedYear = Number.parseInt(String(req.query.year ?? ""), 10);
+    const where = { employeeId: profile.id };
+    if (Number.isInteger(parsedYear)) {
+      where.startDate = {
+        gte: new Date(`${parsedYear}-04-01T00:00:00.000Z`),
+        lte: new Date(`${parsedYear + 1}-03-31T23:59:59.999Z`),
+      };
+    }
+
     const requests = await prisma.leaveRequest.findMany({
-      where: { employeeId: profile.id },
+      where,
       include: {
         leaveType: true,
         employee: {
@@ -356,6 +366,46 @@ router.post("/:id/cancel", requireAuth, async (req, res) => {
 
 // ─── ADMIN ROUTES ────────────────────────────────────────────────────────────
 
+// GET /api/leave/admin/history – leave requests for one employee and leave type
+router.get("/admin/history", requireAuth, checkRolePermission(["leave-policy-types", "approvals-leave", "approvals", "requests"]), async (req, res) => {
+  try {
+    const employeeId = String(req.query.employeeId || "");
+    const employeeCode = String(req.query.employeeCode || "");
+    const leaveTypeId = String(req.query.leaveTypeId || "");
+
+    if ((!employeeId && !employeeCode) || !leaveTypeId) {
+      return res.status(400).json({ message: "Employee and leave type are required." });
+    }
+
+    const employee = await prisma.employeeProfile.findFirst({
+      where: employeeId ? { id: employeeId } : { employeeCode },
+      select: { id: true },
+    });
+
+    if (!employee) {
+      return res.status(404).json({ message: "Employee not found." });
+    }
+
+    const requests = await prisma.leaveRequest.findMany({
+      where: { employeeId: employee.id, leaveTypeId },
+      select: {
+        id: true,
+        createdAt: true,
+        startDate: true,
+        endDate: true,
+        totalDays: true,
+        status: true,
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    res.json({ requests });
+  } catch (err) {
+    console.error("Get employee leave history error:", err);
+    res.status(500).json({ message: "Failed to load leave history." });
+  }
+});
+
 // GET /api/leave/admin/all  – all leave requests with employee info
 router.get("/admin/all", requireAuth, checkRolePermission(["approvals-leave", "approvals", "requests"]), async (req, res) => {
   try {
@@ -468,10 +518,13 @@ router.post("/admin/:id/reject", requireAuth, checkRolePermission(["approvals-le
 });
 
 // GET /api/leave/admin/employee-balances  – all employees' leave balances grouped by active leave types
-router.get("/admin/employee-balances", requireAuth, checkRolePermission(["leave-policy-types", "approvals-leave", "approvals", "requests"]), async (_req, res) => {
+router.get("/admin/employee-balances", requireAuth, checkRolePermission(["leave-policy-types", "approvals-leave", "approvals", "requests"]), async (req, res) => {
   try {
-    const year = getAcademicYear(new Date());
-    const [leaveTypes, profiles] = await Promise.all([
+    const currentAcademicYear = getAcademicYear(new Date());
+    const parsedYear = Number.parseInt(String(req.query.year ?? ""), 10);
+    const year = Number.isInteger(parsedYear) ? parsedYear : currentAcademicYear;
+
+    const [leaveTypes, profiles, distinctYears] = await Promise.all([
       prisma.leaveType.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
       prisma.employeeProfile.findMany({
         include: {
@@ -480,7 +533,21 @@ router.get("/admin/employee-balances", requireAuth, checkRolePermission(["leave-
           leaveBalances: { where: { year } },
         },
       }),
+      prisma.leaveBalance.findMany({
+        distinct: ["year"],
+        select: { year: true },
+        orderBy: { year: "desc" },
+      }),
     ]);
+
+    const yearSet = new Set([
+      currentAcademicYear - 1,
+      currentAcademicYear,
+      currentAcademicYear + 1,
+      year,
+      ...distinctYears.map((d) => d.year),
+    ]);
+    const availableYears = Array.from(yearSet).sort((a, b) => b - a);
 
     const employees = profiles
       .filter((p) => p.user?.isActive !== false)
@@ -513,6 +580,7 @@ router.get("/admin/employee-balances", requireAuth, checkRolePermission(["leave-
 
     res.json({
       year,
+      availableYears,
       leaveTypes: leaveTypes.map((lt) => ({
         id: lt.id,
         name: lt.name,

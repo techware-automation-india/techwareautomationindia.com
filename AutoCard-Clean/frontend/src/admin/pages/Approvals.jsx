@@ -727,25 +727,29 @@ const normalizeRequests = (items) =>
   });
 
 const normalizeLeave = (items) =>
-  (items || []).map((item) => ({
-    id: item.id,
-    source: "LEAVE",
-    title: `${item.leaveType?.name || "Leave"} request`,
-    leaveTypeName: item.leaveType?.name || "Leave",
-    startDate: item.startDate,
-    endDate: item.endDate,
-    totalDays: item.totalDays,
-    description:
-      item.reason ||
-      `${formatDate(item.startDate)} - ${formatDate(item.endDate)} (${item.totalDays} day(s))`,
-    employee: item.employee?.user?.fullName || "Employee",
-    employeeCode: item.employee?.employeeCode || "",
-    reviewNote: item.reviewNote || null,
-    reviewedAt: item.reviewedAt || null,
-    reviewedBy: item.reviewedBy?.fullName || item.reviewedBy || null,
-    status: item.status,
-    createdAt: item.createdAt,
-  }));
+  (items || []).map((item) => {
+    const reason = String(item.reason || "").trim();
+    return {
+      id: item.id,
+      source: "LEAVE",
+      title: `${item.leaveType?.name || "Leave"} request`,
+      leaveTypeName: item.leaveType?.name || "Leave",
+      startDate: item.startDate,
+      endDate: item.endDate,
+      totalDays: item.totalDays,
+      reason,
+      description:
+        reason ||
+        `${formatDate(item.startDate)} - ${formatDate(item.endDate)} (${item.totalDays} day(s))`,
+      employee: item.employee?.user?.fullName || "Employee",
+      employeeCode: item.employee?.employeeCode || "",
+      reviewNote: item.reviewNote || null,
+      reviewedAt: item.reviewedAt || null,
+      reviewedBy: item.reviewedBy?.fullName || item.reviewedBy || null,
+      status: item.status,
+      createdAt: item.createdAt,
+    };
+  });
 
 const normalizeAttendance = (items) =>
   (items || []).map((item) => {
@@ -2880,7 +2884,7 @@ const Approvals = () => {
       {/* Reason Modal */}
       {reasonModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) {
               setReasonModal(null);
@@ -3034,9 +3038,11 @@ const Approvals = () => {
                   <div className="flex items-center gap-2">
                     <MessageSquareText className="h-4 w-4 text-primary" />
 
-                    <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                      Reason
-                    </p>
+                    {!(reasonModal.source === "LEAVE" && !reasonModal.reason) && (
+                      <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                        Reason
+                      </p>
+                    )}
                   </div>
 
                   {/* Status */}
@@ -3642,12 +3648,16 @@ const Approvals = () => {
                   })()
                 ) : (
                   <div className="space-y-3">
-                    <div className="rounded-2xl border border-border bg-secondary/20 px-4 py-4">
-                      <p className="mb-2 text-xs font-semibold text-muted-foreground">
-                        Employee Reason / Request Details
-                      </p>
-                      <RenderFormattedDetails text={getReadableReason(reasonModal).reason} />
-                    </div>
+                    {(reasonModal.source !== "LEAVE" || reasonModal.reason) && (
+                      <div className="rounded-2xl border border-border bg-secondary/20 px-4 py-4">
+                        <p className="mb-2 text-xs font-semibold text-muted-foreground">
+                          {reasonModal.source === "LEAVE" ? "Employee Reason" : "Employee Reason / Request Details"}
+                        </p>
+                        <RenderFormattedDetails
+                          text={reasonModal.source === "LEAVE" ? reasonModal.reason : getReadableReason(reasonModal).reason}
+                        />
+                      </div>
+                    )}
 
                     {reasonModal.source === "REQUEST" && (() => {
                       const modalInvItem = getInventoryItemLocation(reasonModal);
@@ -3974,7 +3984,7 @@ const Approvals = () => {
       {/* Partial Approval & Stock Shortage Auto-Split Modal */}
       {partialApprovalModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) {
               setPartialApprovalModal(null);
@@ -4108,7 +4118,7 @@ const Approvals = () => {
       {/* Reject Reason Modal */}
       {rejectModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) {
               setRejectModal(null);
@@ -4191,7 +4201,7 @@ const Approvals = () => {
       {/* Hold Modal (Product Out of Stock / Unavailable) */}
       {holdModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) {
               setHoldModal(null);
@@ -4265,7 +4275,7 @@ const Approvals = () => {
       {/* Quality Check (OK / Not OK) Modal */}
       {qualityModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setQualityModal(null);
           }}

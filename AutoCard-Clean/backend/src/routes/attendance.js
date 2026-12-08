@@ -835,6 +835,8 @@ router.get("/me", requireAuth, async (req, res) => {
           overtimeHours,
           isShortDay,
           note,
+          leaveReason:
+            status === "ON_LEAVE" ? leaveByDate.get(key)?.reason || null : null,
           createdAt: attendance.createdAt,
           updatedAt: attendance.updatedAt,
         });
@@ -865,37 +867,42 @@ router.get("/me", requireAuth, async (req, res) => {
           shift: shiftPayload,
           workedHours: null,
           note: `Approved leave: ${leave.leaveType?.name || leave.leaveType?.code || "Leave"}`,
+          leaveReason: leave.reason || null,
         });
         continue;
       }
 
       if (holidayByDate.has(key)) {
-        summary.HOLIDAY += 1;
-        populatedRecords.push({
-          id: null,
-          date: new Date(`${key}T00:00:00+05:30`),
-          checkIn: null,
-          checkOut: null,
-          status: "HOLIDAY",
-          shift: shiftPayload,
-          workedHours: null,
-          note: holidayByDate.get(key),
-        });
+        if (key <= todayKey) {
+          summary.HOLIDAY += 1;
+          populatedRecords.push({
+            id: null,
+            date: new Date(`${key}T00:00:00+05:30`),
+            checkIn: null,
+            checkOut: null,
+            status: "HOLIDAY",
+            shift: shiftPayload,
+            workedHours: null,
+            note: holidayByDate.get(key),
+          });
+        }
         continue;
       }
 
       if (!isWorkingDay(key)) {
-        summary.HOLIDAY += 1;
-        populatedRecords.push({
-          id: null,
-          date: new Date(`${key}T00:00:00+05:30`),
-          checkIn: null,
-          checkOut: null,
-          status: "HOLIDAY",
-          shift: shiftPayload,
-          workedHours: null,
-          note: "Weekly Off (Sunday)",
-        });
+        if (key <= todayKey) {
+          summary.HOLIDAY += 1;
+          populatedRecords.push({
+            id: null,
+            date: new Date(`${key}T00:00:00+05:30`),
+            checkIn: null,
+            checkOut: null,
+            status: "HOLIDAY",
+            shift: shiftPayload,
+            workedHours: null,
+            note: "Weekly Off (Sunday)",
+          });
+        }
         continue;
       }
 
@@ -4661,32 +4668,36 @@ router.get(
         }
 
         if (holidayByDate.has(key)) {
-          summary.HOLIDAY += 1;
-          populatedRecords.push({
-            id: null,
-            date: new Date(current),
-            checkIn: null,
-            checkOut: null,
-            status: "HOLIDAY",
-            shift: shiftPayload,
-            workedHours: null,
-            note: holidayByDate.get(key)?.name || "Holiday",
-          });
+          if (key <= todayKey) {
+            summary.HOLIDAY += 1;
+            populatedRecords.push({
+              id: null,
+              date: new Date(current),
+              checkIn: null,
+              checkOut: null,
+              status: "HOLIDAY",
+              shift: shiftPayload,
+              workedHours: null,
+              note: holidayByDate.get(key)?.name || "Holiday",
+            });
+          }
           continue;
         }
 
         if (!isWorkingDay(current)) {
-          summary.HOLIDAY += 1;
-          populatedRecords.push({
-            id: null,
-            date: new Date(current),
-            checkIn: null,
-            checkOut: null,
-            status: "HOLIDAY",
-            shift: shiftPayload,
-            workedHours: null,
-            note: "Weekly Off (Sunday)",
-          });
+          if (key <= todayKey) {
+            summary.HOLIDAY += 1;
+            populatedRecords.push({
+              id: null,
+              date: new Date(current),
+              checkIn: null,
+              checkOut: null,
+              status: "HOLIDAY",
+              shift: shiftPayload,
+              workedHours: null,
+              note: "Weekly Off (Sunday)",
+            });
+          }
           continue;
         }
 

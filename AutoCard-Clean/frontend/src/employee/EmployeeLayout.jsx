@@ -41,7 +41,12 @@ const EmployeeLayout = () => {
   const [permissions, setPermissions] = useState({});
   const [visibleModules, setVisibleModules] = useState([]);
   const [loadingPermissions, setLoadingPermissions] = useState(true);
-  const { empNotifications } = usePoll();
+  const { empNotifications, adminPendingCount } = usePoll();
+  const hasApprovalsAccess =
+    user?.role === "ADMIN" ||
+    (Array.isArray(user?.modules) && user.modules.includes("approvals")) ||
+    (Array.isArray(user?.allowedModules) && user.allowedModules.includes("approvals"));
+  const totalBellCount = empNotifications.length + (hasApprovalsAccess ? adminPendingCount : 0);
 
   // Close dropdowns when clicking outside
   useEffect(() => {
@@ -283,16 +288,20 @@ const EmployeeLayout = () => {
                 type="button"
                 onClick={() => {
                   setNotifOpen(false);
-                  navigate("/employee/requests/track");
+                  if (hasApprovalsAccess && adminPendingCount > 0) {
+                    navigate("/admin/approvals");
+                  } else {
+                    navigate("/employee/requests/track");
+                  }
                 }}
                 className="relative p-2 rounded-lg hover:bg-secondary transition-colors text-muted-foreground hover:text-foreground"
-                aria-label={`Notifications${empNotifications.length ? `, ${empNotifications.length} new` : ""}`}
-                title="Track My Requests"
+                aria-label={`Notifications${totalBellCount ? `, ${totalBellCount} new` : ""}`}
+                title={hasApprovalsAccess && adminPendingCount > 0 ? "Pending Approvals" : "Track My Requests"}
               >
                 <Bell className="h-5 w-5" />
-                {empNotifications.length > 0 && (
+                {totalBellCount > 0 && (
                   <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center shadow-sm">
-                    {empNotifications.length > 99 ? "99+" : empNotifications.length}
+                    {totalBellCount > 99 ? "99+" : totalBellCount}
                   </span>
                 )}
               </button>

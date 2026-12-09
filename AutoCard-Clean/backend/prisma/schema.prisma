@@ -901,3 +901,17 @@ model InventoryAlertSetting {
 
   @@map("inventory_alert_settings")
 }
+
+model OrderEmailSetting {
+  id                       String   @id @default("default")
+  adminOrderEmails         Json
+  notifyShortageItem       Boolean  @default(true)
+  notifyOutOfStockItem     Boolean  @default(true)
+  notifyViewInventoryOrder Boolean  @default(true)
+  outOfStockDay            Int      @default(5)
+  outOfStockTime           String   @default("17:00")
+  shortageDigestTime       String   @default("17:00")
+  updatedAt                DateTime @updatedAt
+
+  @@map("order_email_settings")
+}

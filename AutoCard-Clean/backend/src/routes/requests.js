@@ -356,11 +356,25 @@ router.get("/email-action", async (req, res) => {
 
 router.use(requireAuth);
 
-router.get("/order-email-settings", (_req, res) => {
+router.get("/order-email-settings", async (_req, res) => {
+  try {
+    const dbSetting = await prisma.orderEmailSetting?.findUnique({ where: { id: "default" } });
+    if (dbSetting) {
+      return res.json({
+        adminOrderEmails: Array.isArray(dbSetting.adminOrderEmails) ? dbSetting.adminOrderEmails : [],
+        notifyShortageItem: Boolean(dbSetting.notifyShortageItem),
+        notifyOutOfStockItem: Boolean(dbSetting.notifyOutOfStockItem),
+        notifyViewInventoryOrder: Boolean(dbSetting.notifyViewInventoryOrder),
+        outOfStockDay: dbSetting.outOfStockDay ?? 5,
+        outOfStockTime: dbSetting.outOfStockTime || "17:00",
+        shortageDigestTime: dbSetting.shortageDigestTime || "17:00",
+      });
+    }
+  } catch {}
   res.json(readOrderEmailSettings());
 });
 
-router.put("/order-email-settings", checkRolePermission(["inventory", "inventory-settings", "admin"]), (req, res) => {
+router.put("/order-email-settings", checkRolePermission(["inventory", "inventory-settings", "admin"]), async (req, res) => {
   const raw = req.body?.adminOrderEmails ?? req.body?.adminOrderEmail ?? [];
   const list = Array.isArray(raw) ? raw : String(raw).split(",");
   const adminOrderEmails = Array.from(
@@ -380,6 +394,15 @@ router.put("/order-email-settings", checkRolePermission(["inventory", "inventory
     outOfStockTime: /^\d{2}:\d{2}$/.test(String(req.body?.outOfStockTime || "")) ? String(req.body.outOfStockTime) : "17:00",
     shortageDigestTime: /^\d{2}:\d{2}$/.test(String(req.body?.shortageDigestTime || "")) ? String(req.body.shortageDigestTime) : "17:00",
   };
+  try {
+    await prisma.orderEmailSetting?.upsert({
+      where: { id: "default" },
+      update: updated,
+      create: { id: "default", ...updated },
+    });
+  } catch (dbErr) {
+    console.warn("OrderEmailSetting DB upsert skipped:", dbErr.message);
+  }
   writeOrderEmailSettings(updated);
   res.json(updated);
 });

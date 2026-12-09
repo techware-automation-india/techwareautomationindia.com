@@ -293,15 +293,14 @@ const AdminLayout = () => {
                     </div>
                   </div>
 
-                  {/* My Profile route hidden/commented for admin panel. */}
-                  {/* <Link
+                  <Link
                     to="/admin/settings"
                     onClick={() => setProfileOpen(false)}
                     className="w-full flex items-center gap-3 px-4 py-3 text-sm text-foreground hover:bg-secondary transition-colors border-t border-border"
                   >
                     <Settings className="h-4 w-4 text-muted-foreground" />
                     Settings
-                  </Link> */}
+                  </Link>
 
                   {/* Logout */}
                   <button

@@ -9,32 +9,44 @@ const __dirname = path.dirname(__filename);
 const dataDir = path.resolve(__dirname, "../../data");
 const alertSettingsPath = path.join(dataDir, "inventory-alert-settings.json");
 const pendingShortagesPath = path.join(dataDir, "pending-shortage-emails.json");
+const orderEmailSettingsPath = path.resolve(__dirname, "../../order-email-settings.json");
+
+function readOrderSettingsEmails() {
+  try {
+    if (fs.existsSync(orderEmailSettingsPath)) {
+      const parsed = JSON.parse(fs.readFileSync(orderEmailSettingsPath, "utf8"));
+      if (parsed?.notifyShortageItem === false && parsed?.notifyOutOfStockItem === false) {
+        return [];
+      }
+      return Array.isArray(parsed?.adminOrderEmails) ? parsed.adminOrderEmails : [];
+    }
+  } catch {}
+  return [];
+}
 
 async function getRecipientEmails() {
+  const collected = [...readOrderSettingsEmails()];
   try {
     const dbSetting = await prisma.inventoryAlertSetting?.findUnique({ where: { id: "default" } });
     if (dbSetting) {
-      const emails = [
+      collected.push(
         ...(Array.isArray(dbSetting.employeeEmails) ? dbSetting.employeeEmails : []),
         ...(Array.isArray(dbSetting.adminEmails) ? dbSetting.adminEmails : []),
-      ];
-      const cleaned = [...new Set(emails.map((e) => String(e || "").trim().toLowerCase()).filter(Boolean))];
-      if (cleaned.length > 0) return cleaned;
+      );
     }
   } catch {}
   try {
     if (fs.existsSync(alertSettingsPath)) {
       const settings = JSON.parse(fs.readFileSync(alertSettingsPath, "utf8"));
-      const emails = [
+      collected.push(
         ...(Array.isArray(settings.employeeEmails) ? settings.employeeEmails : []),
         ...(Array.isArray(settings.adminEmails) ? settings.adminEmails : []),
-      ];
-      return [...new Set(emails.map((e) => String(e || "").trim().toLowerCase()).filter(Boolean))];
+      );
     }
   } catch (err) {
     console.error("[shortageEmailScheduler] Failed to read alert-settings.json:", err);
   }
-  return [];
+  return [...new Set(collected.map((e) => String(e || "").trim().toLowerCase()).filter(Boolean))];
 }
 
 function readPendingShortages() {
@@ -116,6 +128,42 @@ export async function handleShortageEmailOnRequest({ requestId, requestedBy, req
 }
 
 let lastSentDateKey = null;
+let lastFridayOosKey = null;
+
+async function sendWeeklyOutOfStockEmail(now, toEmails) {
+  try {
+    if (fs.existsSync(orderEmailSettingsPath)) {
+      const parsed = JSON.parse(fs.readFileSync(orderEmailSettingsPath, "utf8"));
+      if (parsed?.notifyOutOfStockItem === false) return;
+    }
+    const oosItems = await prisma.inventoryItem.findMany({
+      where: { quantity: { lte: 0 } },
+      select: { id: true, name: true, code: true, sku: true, unit: true, category: true },
+      orderBy: { name: "asc" },
+    });
+    if (!oosItems.length || !toEmails.length) return;
+
+    const shortages = oosItems.map((it) => ({
+      requestId: "WEEKLY-OOS",
+      requestedBy: "Weekly Stock Audit",
+      categoryPath: it.category || "Inventory",
+      name: `${it.name}${it.code || it.sku ? ` (${it.code || it.sku})` : ""}`,
+      requestedQty: 0,
+      availableQty: 0,
+      shortageQty: 0,
+      unit: it.unit || "Nos",
+    }));
+
+    await sendDailyShortageDigestEmail({
+      toEmails,
+      shortages,
+      dateLabel: `Weekly Out of Stock Report — ${now.toLocaleDateString("en-IN")}`,
+    });
+    console.log(`📧 [shortageEmailScheduler] Weekly Friday 5 PM Out-of-Stock email sent (${oosItems.length} items)`);
+  } catch (err) {
+    console.error("[shortageEmailScheduler] Weekly Friday OOS email error:", err);
+  }
+}
 
 export function startDailyShortageEmailScheduler() {
   setInterval(async () => {
@@ -123,7 +171,17 @@ export function startDailyShortageEmailScheduler() {
       const now = new Date();
       const hour = now.getHours();
       const minute = now.getMinutes();
-      if (hour !== 17 || minute !== 0) return;
+      if ((hour !== 17 && hour !== 11) || minute !== 0) return;
+
+      // Weekly Friday 5:00 PM Out-of-Stock Report
+      if (now.getDay() === 5 && hour === 17 && minute === 0) {
+        const friKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+        if (lastFridayOosKey !== friKey) {
+          lastFridayOosKey = friKey;
+          const baseEmails = await getRecipientEmails();
+          await sendWeeklyOutOfStockEmail(now, baseEmails);
+        }
+      }
 
       const dateKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}-${hour}`;
       if (lastSentDateKey === dateKey) return;

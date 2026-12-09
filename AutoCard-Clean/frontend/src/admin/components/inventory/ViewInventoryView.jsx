@@ -36,7 +36,7 @@ import {
   FileText
 } from "lucide-react";
 import { toast } from "sonner";
-import { apiGet } from "../../../lib/api.js";
+import { apiGet, apiPost } from "../../../lib/api.js";
 import ProductQuickViewModal, { resolveImageUrl } from "./ProductQuickViewModal.jsx";
 
 // Resolves the Level-1 root category object { id, name, code, level: 1 } for an item
@@ -266,6 +266,74 @@ export default function ViewInventoryView({ onBackToHub }) {
   const orderBasePath = location.pathname.startsWith("/admin")
     ? "/admin/requests/tools-inventory"
     : "/employee/requests/tools-inventory";
+
+  const [orderCart, setOrderCart] = useState([]);
+  const [showOrderModal, setShowOrderModal] = useState(false);
+  const [orderNote, setOrderNote] = useState("");
+  const [submittingOrder, setSubmittingOrder] = useState(false);
+
+  const addToOrderCart = (item) => {
+    setOrderCart((prev) => {
+      const existing = prev.find((c) => c.item.id === item.id);
+      if (existing) {
+        return prev.map((c) =>
+          c.item.id === item.id ? { ...c, quantity: c.quantity + 1 } : c
+        );
+      }
+      return [...prev, { item, quantity: 1 }];
+    });
+    toast.success(`Added "${item.name}" to order.`);
+  };
+
+  const updateOrderQty = (itemId, qty) => {
+    const n = Math.max(1, Number(qty) || 1);
+    setOrderCart((prev) =>
+      prev.map((c) => (c.item.id === itemId ? { ...c, quantity: n } : c))
+    );
+  };
+
+  const removeFromOrderCart = (itemId) => {
+    setOrderCart((prev) => prev.filter((c) => c.item.id !== itemId));
+  };
+
+  const handleSubmitOrder = async () => {
+    if (!orderCart.length || submittingOrder) return;
+    setSubmittingOrder(true);
+    try {
+      const totalQty = orderCart.reduce((acc, c) => acc + Number(c.quantity || 1), 0);
+      const itemLines = orderCart.map(
+        (c, idx) =>
+          `${idx + 1}. ${c.item.name} (${c.item.code || c.item.sku || "No SKU"}) — Qty: ${c.quantity} ${c.item.unit || "Nos"}`
+      );
+      const subject =
+        orderCart.length === 1
+          ? `Inventory Order: ${orderCart[0].item.name} (Qty: ${orderCart[0].quantity})`
+          : `Inventory Order: ${orderCart.length} items (Total Qty: ${totalQty})`;
+      const description = [
+        "Ordered Items:",
+        ...itemLines,
+        orderNote.trim() ? `\nNote / Reason: ${orderNote.trim()}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      await apiPost("/requests", {
+        type: "EQUIPMENT",
+        companyName: "",
+        subject,
+        description,
+      });
+
+      toast.success(`Order for ${orderCart.length} item(s) submitted to Admin!`);
+      setOrderCart([]);
+      setOrderNote("");
+      setShowOrderModal(false);
+    } catch (err) {
+      toast.error(err.message || "Failed to submit order.");
+    } finally {
+      setSubmittingOrder(false);
+    }
+  };
   const [items, setItems] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -1413,11 +1481,13 @@ export default function ViewInventoryView({ onBackToHub }) {
                         </button>
                         <button
                           type="button"
-                          onClick={() => navigate(orderBasePath, { state: { prefillItem: item } })}
+                          onClick={() => addToOrderCart(item)}
                           className="px-2.5 py-2 rounded-xl bg-primary text-white hover:opacity-90 transition-opacity cursor-pointer shrink-0 text-xs font-semibold shadow-xs"
-                          title="Apply Order"
+                          title="Add to Order"
                         >
-                          Apply Order
+                          {orderCart.find((c) => c.item.id === item.id)
+                            ? `In Order (${orderCart.find((c) => c.item.id === item.id).quantity})`
+                            : "+ Add to Order"}
                         </button>
                       </div>
 
@@ -1623,12 +1693,14 @@ export default function ViewInventoryView({ onBackToHub }) {
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                navigate(orderBasePath, { state: { prefillItem: item } });
+                                addToOrderCart(item);
                               }}
                               className="ml-1.5 px-2.5 py-1.5 rounded-xl bg-primary text-white hover:opacity-90 transition-opacity cursor-pointer text-xs font-semibold"
-                              title="Apply Order"
+                              title="Add to Order"
                             >
-                              Apply Order
+                              {orderCart.find((c) => c.item.id === item.id)
+                                ? `In Order (${orderCart.find((c) => c.item.id === item.id).quantity})`
+                                : "+ Add to Order"}
                             </button>
                           </td>
                         </tr>
@@ -1650,6 +1722,122 @@ export default function ViewInventoryView({ onBackToHub }) {
         onClose={() => setViewingItem(null)}
         item={viewingItem}
       />
+
+      {/* Floating Multi-Item Order Cart Bar */}
+      {orderCart.length > 0 && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[95%] max-w-2xl rounded-2xl border border-primary/30 bg-background/95 backdrop-blur-md shadow-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-primary text-white text-xs font-bold">
+              {orderCart.length}
+            </span>
+            <div className="text-sm font-semibold text-foreground">
+              {orderCart.length} item(s) selected • Total Qty:{" "}
+              {orderCart.reduce((acc, c) => acc + Number(c.quantity || 1), 0)}
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setOrderCart([])}
+              className="px-3 py-1.5 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:bg-secondary"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowOrderModal(true)}
+              className="px-4 py-1.5 rounded-xl bg-primary text-white text-xs font-semibold hover:opacity-90"
+            >
+              Review & Submit Order
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Multi-Item Order Summary Modal */}
+      {showOrderModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="w-full max-w-lg rounded-2xl border border-border bg-background shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+              <h3 className="font-display text-lg font-bold text-foreground">
+                Submit Inventory Order
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowOrderModal(false)}
+                className="p-1.5 rounded-lg text-muted-foreground hover:bg-secondary"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4 max-h-[65vh] overflow-y-auto">
+              <div className="space-y-2.5">
+                {orderCart.map(({ item, quantity }) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-border p-3 bg-secondary/20"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-semibold text-foreground truncate">
+                        {item.name}
+                      </div>
+                      <div className="text-xs text-muted-foreground font-mono">
+                        {item.code || item.sku || "No SKU"} • Available: {item.quantity ?? 0} {item.unit || "Nos"}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <input
+                        type="number"
+                        min={1}
+                        value={quantity}
+                        onChange={(e) => updateOrderQty(item.id, e.target.value)}
+                        className="w-16 px-2 py-1 rounded-lg border border-border bg-background text-sm text-center font-semibold"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeFromOrderCart(item.id)}
+                        className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10"
+                        title="Remove"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                  Note / Reason (Optional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={orderNote}
+                  onChange={(e) => setOrderNote(e.target.value)}
+                  placeholder="Project name, urgency, or delivery note..."
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 px-5 py-4 border-t border-border bg-secondary/10">
+              <button
+                type="button"
+                onClick={() => setShowOrderModal(false)}
+                className="px-4 py-2 rounded-xl border border-border text-xs font-semibold hover:bg-secondary"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSubmitOrder}
+                disabled={submittingOrder || orderCart.length === 0}
+                className="px-4 py-2 rounded-xl bg-primary text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+              >
+                {submittingOrder ? "Submitting..." : "Submit Order to Admin"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

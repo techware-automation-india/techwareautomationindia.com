@@ -1,6 +1,8 @@
 {
   "adminEmails": [],
-  "employeeEmails": [],
+  "employeeEmails": [
+    "ak0462463@gmail.com"
+  ],
   "notifyOutOfStock": true,
   "notifyLowStock": true,
   "notifyShortageOrder": true

@@ -4311,7 +4311,7 @@ router.post(
       console.error("Approve check-in error:", err);
 
       return res.status(500).json({
-        message: "Failed to approve check-in.",
+        message: err?.message || "Failed to approve check-in.",
       });
     }
   },

@@ -37,11 +37,41 @@ export default function InventorySettingsModal({
   // Local state for permissions: { [userId]: { [submoduleKey]: { canView, canCreate, canEdit, canDelete } } }
   const [permissionState, setPermissionState] = useState({});
   const [hasChanges, setHasChanges] = useState(false);
+  const [adminOrderEmailsText, setAdminOrderEmailsText] = useState("");
+  const [savingEmail, setSavingEmail] = useState(false);
+
+  const loadOrderEmailSettings = async () => {
+    try {
+      const res = await apiGet("/requests/order-email-settings");
+      const list = Array.isArray(res?.adminOrderEmails) ? res.adminOrderEmails : [];
+      setAdminOrderEmailsText(list.join(", "));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSaveOrderEmail = async () => {
+    setSavingEmail(true);
+    try {
+      const emails = adminOrderEmailsText
+        .split(",")
+        .map((e) => e.trim())
+        .filter(Boolean);
+      const res = await apiPut("/requests/order-email-settings", { adminOrderEmails: emails });
+      setAdminOrderEmailsText((res?.adminOrderEmails || []).join(", "));
+      toast.success("Admin order notification email(s) saved!");
+    } catch (err) {
+      toast.error(err.message || "Failed to save email(s).");
+    } finally {
+      setSavingEmail(false);
+    }
+  };
 
   useEffect(() => {
     if (isOpen) {
       setSelectedSubmoduleKey("");
       loadPermissions();
+      loadOrderEmailSettings();
     }
   }, [isOpen, parentModuleKey]);
 
@@ -228,6 +258,30 @@ export default function InventorySettingsModal({
               </button>
             );
           })}
+        </div>
+
+        {/* Admin Order Notification Emails */}
+        <div className="p-4 sm:px-6 border-b border-border bg-secondary/10 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+          <div className="text-xs font-semibold text-foreground">
+            Admin Order Emails (comma-separated):
+          </div>
+          <div className="flex items-center gap-2 flex-1 sm:max-w-md">
+            <input
+              type="text"
+              value={adminOrderEmailsText}
+              onChange={(e) => setAdminOrderEmailsText(e.target.value)}
+              placeholder="admin1@company.com, admin2@company.com"
+              className="w-full px-3 py-1.5 rounded-xl border border-border bg-background text-foreground placeholder:text-muted-foreground text-xs focus:outline-none focus:ring-2 focus:ring-primary/30"
+            />
+            <button
+              type="button"
+              onClick={handleSaveOrderEmail}
+              disabled={savingEmail}
+              className="px-3 py-1.5 rounded-xl bg-primary text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50 shrink-0"
+            >
+              {savingEmail ? "Saving..." : "Save"}
+            </button>
+          </div>
         </div>
 
         {/* Search & Actions Bar */}

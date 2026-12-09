@@ -1,5 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
+import fs from "fs";
+import path from "path";
+import nodemailer from "nodemailer";
+import jwt from "jsonwebtoken";
+import PDFDocument from "pdfkit";
 
 import prisma from "../prismaClient.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -7,6 +12,300 @@ import { checkRolePermission } from "../middleware/checkRolePermission.js";
 import { handleShortageEmailOnRequest } from "../utils/shortageEmailScheduler.js";
 
 const router = Router();
+const ORDER_EMAIL_SETTINGS_FILE = path.resolve(process.cwd(), "order-email-settings.json");
+
+function readOrderEmailSettings() {
+  try {
+    if (fs.existsSync(ORDER_EMAIL_SETTINGS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(ORDER_EMAIL_SETTINGS_FILE, "utf8"));
+      const emails = Array.isArray(parsed?.adminOrderEmails)
+        ? parsed.adminOrderEmails
+        : parsed?.adminOrderEmail
+        ? [parsed.adminOrderEmail]
+        : [];
+      return {
+        adminOrderEmails: emails.map((e) => String(e || "").trim()).filter(Boolean),
+        notifyShortageItem: parsed?.notifyShortageItem ?? true,
+        notifyOutOfStockItem: parsed?.notifyOutOfStockItem ?? true,
+        notifyViewInventoryOrder: parsed?.notifyViewInventoryOrder ?? true,
+      };
+    }
+  } catch (err) {
+    console.warn("Failed to read order-email-settings.json:", err.message);
+  }
+  return {
+    adminOrderEmails: [],
+    notifyShortageItem: true,
+    notifyOutOfStockItem: true,
+    notifyViewInventoryOrder: true,
+  };
+}
+
+function writeOrderEmailSettings(data) {
+  fs.writeFileSync(ORDER_EMAIL_SETTINGS_FILE, JSON.stringify(data, null, 2), "utf8");
+}
+
+function formatOrderSubject(rawSubject) {
+  const s = String(rawSubject || "Inventory Order").trim();
+  const m = s.match(/^\[Inventory\s+(Taking|Return):\s*([^\]]+)\]\s*(.+)$/i);
+  if (m) {
+    const action = m[1];
+    const scope = m[2].trim();
+    const itemPart = m[3].replace(/\s*\([^)]*ID:\s*[^)]+\)/gi, "").trim();
+    return `${scope} — ${action} Request${itemPart ? ` (${itemPart})` : ""}`;
+  }
+  return s;
+}
+
+async function buildOrderPdfBuffer({ requestId, employeeName, employeeEmail, subject, items, note }) {
+  return new Promise((resolve) => {
+    try {
+      const doc = new PDFDocument({ margin: 40, size: "A4" });
+      const chunks = [];
+      doc.on("data", (c) => chunks.push(c));
+      doc.on("end", () => resolve(Buffer.concat(chunks)));
+
+      const logoCandidates = [
+        path.resolve(process.cwd(), "../frontend/public/techwareLogo.png"),
+        path.resolve(process.cwd(), "frontend/public/techwareLogo.png"),
+      ];
+      const logoPath = logoCandidates.find((p) => fs.existsSync(p));
+
+      // Header with Logo + Company Info
+      if (logoPath) {
+        try {
+          doc.image(logoPath, 40, 35, { width: 52 });
+        } catch {}
+      }
+      doc.fontSize(16).font("Helvetica-Bold").fillColor("#0f172a").text("Techware Automation India", 105, 36);
+      doc.fontSize(9).font("Helvetica").fillColor("#475569").text("Khasra No. 1099, Vikas Nagar Industrial Area, Meerut Road", 105, 56);
+      doc.text("Ghaziabad, Uttar Pradesh - 201003  |  www.techwareautomationindia.com", 105, 69);
+
+      doc.moveTo(40, 96).lineTo(555, 96).strokeColor("#cbd5e1").lineWidth(1).stroke();
+
+      // Title
+      doc.fontSize(13).font("Helvetica-Bold").fillColor("#1e3a8a").text("INVENTORY ORDER REQUEST", 40, 108);
+
+      // Order Metadata Box
+      const boxTop = 130;
+      doc.rect(40, boxTop, 515, note ? 92 : 76).fillColor("#f8fafc").fill();
+      doc.rect(40, boxTop, 515, note ? 92 : 76).strokeColor("#e2e8f0").stroke();
+
+      doc.fillColor("#0f172a").fontSize(9.5);
+      doc.font("Helvetica-Bold").text("Order ID:", 52, boxTop + 10).font("Helvetica").text(`#${String(requestId).slice(0, 8)}`, 125, boxTop + 10);
+      doc.font("Helvetica-Bold").text("Date:", 320, boxTop + 10).font("Helvetica").text(new Date().toLocaleString("en-IN"), 360, boxTop + 10);
+
+      doc.font("Helvetica-Bold").text("Employee:", 52, boxTop + 28).font("Helvetica").text(`${employeeName || "Employee"}${employeeEmail ? ` (${employeeEmail})` : ""}`, 125, boxTop + 28);
+      doc.font("Helvetica-Bold").text("Subject:", 52, boxTop + 46).font("Helvetica").text(formatOrderSubject(subject), 125, boxTop + 46, { width: 415 });
+      if (note) {
+        doc.font("Helvetica-Bold").text("Note / Reason:", 52, boxTop + 66).font("Helvetica").text(note, 125, boxTop + 66, { width: 415 });
+      }
+
+      // Table Header
+      let y = boxTop + (note ? 110 : 94);
+      doc.rect(40, y, 515, 24).fillColor("#1e3a8a").fill();
+      doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(9);
+      doc.text("S.No", 44, y + 7, { width: 28, align: "center" });
+      doc.text("Item Name", 76, y + 7, { width: 140 });
+      doc.text("SKU / Code", 220, y + 7, { width: 85 });
+      doc.text("Technical Specification", 310, y + 7, { width: 160 });
+      doc.text("Qty", 475, y + 7, { width: 75, align: "right" });
+      y += 24;
+
+      // Table Rows
+      items.forEach((it, idx) => {
+        if (y > 750) {
+          doc.addPage();
+          y = 50;
+        }
+        if (idx % 2 === 1) {
+          doc.rect(40, y, 515, 24).fillColor("#f8fafc").fill();
+        }
+        doc.rect(40, y, 515, 24).strokeColor("#e2e8f0").stroke();
+        doc.fillColor("#0f172a").font("Helvetica-Bold").fontSize(9);
+        doc.text(String(idx + 1), 44, y + 7, { width: 28, align: "center" });
+        doc.text(it.name || "—", 76, y + 7, { width: 140 });
+        doc.font("Helvetica").fillColor("#334155").text(it.code || "—", 220, y + 7, { width: 85 });
+        doc.font("Helvetica-Bold").fillColor("#0f172a").text(it.specs || "—", 310, y + 7, { width: 160 });
+        doc.text(`${it.qty} ${it.unit || "Nos"}`, 475, y + 7, { width: 75, align: "right" });
+        y += 24;
+      });
+
+      doc.end();
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function parseOrderItemsFromDescription(description) {
+  const text = String(description || "");
+  const lines = text.split("\n");
+  const items = [];
+  let note = "";
+
+  const category = text.match(/Category:\s*([^\n\r|]+)/i)?.[1]?.trim() || "";
+  const projectName = text.match(/Project Name:\s*([^\n\r|]+)/i)?.[1]?.trim() || "";
+  const projectCode = text.match(/Project Code:\s*([^\n\r|]+)/i)?.[1]?.trim() || "";
+  const actionType = text.match(/Action Type:\s*([^\n\r|]+)/i)?.[1]?.trim() || "";
+  const urgency = text.match(/Urgency Level:\s*([^\n\r|]+)/i)?.[1]?.trim() || "";
+
+  for (const line of lines) {
+    const m = line.match(/^\d+\.\s*(.+?)\s*\(([^)]+)\)\s*[—-]\s*Qty:\s*(\d+)\s*(.*)$/i);
+    if (m) {
+      items.push({ name: m[1].trim(), code: m[2].trim(), qty: m[3].trim(), unit: (m[4] || "Nos").trim() });
+      continue;
+    }
+    const m2 = line.match(/^\d+\.\s*\[([^\]]+)\]\s*(.+?)\s*\(Qty:\s*(\d+)(?:,\s*([^,)]+))?/i);
+    if (m2) {
+      items.push({ code: m2[1].trim(), name: m2[2].trim(), qty: m2[3].trim(), unit: (m2[4] || "Nos").trim() });
+      continue;
+    }
+    if (/^(?:Note\s*\/\s*Reason|Purpose\s*\/\s*Work Details\s*\/\s*Remarks):/i.test(line)) {
+      note = line.replace(/^(?:Note\s*\/\s*Reason|Purpose\s*\/\s*Work Details\s*\/\s*Remarks):\s*/i, "").trim();
+    }
+  }
+
+  if (items.length === 0) {
+    const pid = text.match(/Product ID:\s*([^\n\r|]+)/i)?.[1]?.trim() || "";
+    const iname = text.match(/Item Name:\s*([^\n\r|]+)/i)?.[1]?.trim() || text.match(/Tool \/ Item Name:\s*([^\n\r|]+)/i)?.[1]?.trim() || "";
+    const qty = text.match(/Quantity:\s*(\d+)/i)?.[1]?.trim() || "";
+    const unit = text.match(/Unit:\s*([^\n\r|]+)/i)?.[1]?.trim() || "Nos";
+    if (pid || iname) {
+      items.push({ name: iname || pid, code: pid || "—", qty: qty || "1", unit });
+    }
+  }
+
+  return { items, note, category, projectName, projectCode, actionType, urgency };
+}
+
+async function sendAdminOrderEmail({ adminOrderEmails, requestId, employeeName, employeeEmail, subject, description, baseUrl }) {
+  if (!Array.isArray(adminOrderEmails) || adminOrderEmails.length === 0) return;
+  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) return;
+  try {
+    const transporter = nodemailer.createTransport({
+      service: "gmail",
+      auth: {
+        user: process.env.EMAIL_USER,
+        pass: process.env.EMAIL_PASS,
+      },
+    });
+    const secret = process.env.JWT_SECRET || "change_me_to_a_long_random_string";
+    const approveToken = jwt.sign({ requestId, action: "APPROVED" }, secret, { expiresIn: "48h" });
+    const rejectToken = jwt.sign({ requestId, action: "REJECTED" }, secret, { expiresIn: "48h" });
+    const approveUrl = `${baseUrl}/api/requests/email-action?token=${encodeURIComponent(approveToken)}`;
+    const rejectUrl = `${baseUrl}/api/requests/email-action?token=${encodeURIComponent(rejectToken)}`;
+
+    const { items, note, category, projectName, projectCode, actionType, urgency } = parseOrderItemsFromDescription(description);
+
+    // Enrich items with Technical Specification from inventoryItem
+    for (const it of items) {
+      try {
+        const inv = await prisma.inventoryItem.findFirst({
+          where: {
+            OR: [
+              ...(it.code && it.code !== "—" ? [{ code: it.code }, { sku: it.code }] : []),
+              ...(it.name ? [{ name: it.name }] : []),
+            ],
+          },
+          select: { specifications: true, description: true },
+        });
+        let specStr = "";
+        if (inv?.specifications) {
+          let raw = inv.specifications;
+          if (typeof raw === "string") {
+            try { raw = JSON.parse(raw); } catch {}
+          }
+          if (Array.isArray(raw)) {
+            specStr = raw.filter((s) => s && (s.key || s.value)).map((s) => `${s.key || ""}: ${s.value || ""}`.trim()).join(", ");
+          } else if (raw && typeof raw === "object") {
+            specStr = Object.entries(raw).map(([k, v]) => `${k}: ${v}`).join(", ");
+          }
+        }
+        it.specs = specStr || inv?.description || "—";
+      } catch {
+        it.specs = "—";
+      }
+    }
+
+    const pdfBuffer = items.length > 0
+      ? await buildOrderPdfBuffer({ requestId, employeeName, employeeEmail, subject, items, note })
+      : null;
+
+    const catLower = category.toLowerCase();
+    const emailHeading =
+      catLower === "project" || projectName
+        ? `Project Material Request${projectName ? ` — ${projectName}` : ""}`
+        : catLower.includes("tool")
+        ? `Tools Request${actionType ? ` (${actionType})` : ""}`
+        : "New Inventory Order Request";
+
+    const detailRows = [
+      `<tr><td style="padding: 6px 10px; color: #64748b; font-weight: 600; width: 130px;">Requested By</td><td style="padding: 6px 10px; color: #0f172a; font-weight: 600;">${employeeName || "Employee"}${employeeEmail ? ` (${employeeEmail})` : ""}</td></tr>`,
+      category ? `<tr><td style="padding: 6px 10px; color: #64748b; font-weight: 600;">Request Type</td><td style="padding: 6px 10px; color: #0f172a;">${category}${actionType ? ` — ${actionType}` : ""}</td></tr>` : "",
+      projectName ? `<tr><td style="padding: 6px 10px; color: #64748b; font-weight: 600;">Project</td><td style="padding: 6px 10px; color: #0f172a;">${projectName}${projectCode ? ` (${projectCode})` : ""}</td></tr>` : "",
+      urgency ? `<tr><td style="padding: 6px 10px; color: #64748b; font-weight: 600;">Urgency</td><td style="padding: 6px 10px; color: ${urgency.toLowerCase().includes("emg") || urgency.toLowerCase().includes("emergency") ? "#e11d48" : "#0f172a"}; font-weight: 600;">${urgency}</td></tr>` : "",
+      note ? `<tr><td style="padding: 6px 10px; color: #64748b; font-weight: 600;">Note / Reason</td><td style="padding: 6px 10px; color: #334155;">${note}</td></tr>` : "",
+    ].filter(Boolean).join("");
+
+    const rowsHtml = items.length > 0
+      ? items.map((it, idx) => `
+          <tr>
+            <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: center;">${idx + 1}</td>
+            <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; font-weight: 600;">${it.name}</td>
+            <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; font-family: monospace; color: #475569;">${it.code}</td>
+            <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; color: #0f172a; font-weight: 600;">${it.specs || "—"}</td>
+            <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: right; font-weight: 700;">${it.qty} ${it.unit}</td>
+          </tr>
+        `).join("")
+      : `<tr><td colspan="5" style="padding: 10px; color: #334155;">${String(description || "").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br/>")}</td></tr>`;
+
+    await transporter.sendMail({
+      from: `"Techware Automation India" <${process.env.EMAIL_USER}>`,
+      to: adminOrderEmails.join(", "),
+      subject: formatOrderSubject(subject),
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 640px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background: #ffffff;">
+          <h2 style="color: #0f172a; margin: 0 0 6px;">${emailHeading}</h2>
+          <p style="color: #64748b; font-size: 13px; margin: 0 0 16px;">Order #${String(requestId).slice(0, 8)} • Techware Automation India</p>
+          <table style="width: 100%; border-collapse: collapse; font-size: 13px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 16px;">
+            <tbody>${detailRows}</tbody>
+          </table>
+          <table style="width: 100%; border-collapse: collapse; font-size: 13px; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
+            <thead>
+              <tr style="background: #f1f5f9; color: #0f172a; text-align: left;">
+                <th style="padding: 9px 10px; text-align: center; width: 45px;">S.No</th>
+                <th style="padding: 9px 10px;">Item Name</th>
+                <th style="padding: 9px 10px;">SKU / Code</th>
+                <th style="padding: 9px 10px;">Technical Specification</th>
+                <th style="padding: 9px 10px; text-align: right;">Quantity</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+          <div style="margin-top: 22px;">
+            <a href="${approveUrl}" style="display: inline-block; padding: 10px 22px; background: #059669; color: #fff; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 14px;">Approve Order</a>
+            <a href="${rejectUrl}" style="display: inline-block; padding: 10px 22px; background: #e11d48; color: #fff; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 14px; margin-left: 10px;">Reject Order</a>
+          </div>
+        </div>
+      `,
+      ...(pdfBuffer
+        ? {
+            attachments: [
+              {
+                filename: `Inventory_Order_${String(requestId).slice(0, 8)}.pdf`,
+                content: pdfBuffer,
+                contentType: "application/pdf",
+              },
+            ],
+          }
+        : {}),
+    });
+    console.log(`📧 Admin order email sent to ${adminOrderEmails.join(", ")}`);
+  } catch (err) {
+    console.warn("Failed to send admin order email:", err.message);
+  }
+}
 
 /*
 |--------------------------------------------------------------------------
@@ -14,7 +313,63 @@ const router = Router();
 |--------------------------------------------------------------------------
 */
 
+// Public email action endpoint (must be before router.use(requireAuth))
+router.get("/email-action", async (req, res) => {
+  try {
+    const token = String(req.query.token || "");
+    const secret = process.env.JWT_SECRET || "change_me_to_a_long_random_string";
+    const payload = jwt.verify(token, secret);
+    const { requestId, action } = payload || {};
+    if (!requestId || !["APPROVED", "REJECTED"].includes(action)) {
+      return res.status(400).send("<h3>Invalid action link.</h3>");
+    }
+    const existing = await prisma.employeeRequest.findUnique({ where: { id: requestId } });
+    if (!existing) {
+      return res.status(404).send("<h3>Order request not found.</h3>");
+    }
+    if (existing.status !== "PENDING") {
+      return res.send(`<h3>This order has already been ${existing.status.toLowerCase()}.</h3>`);
+    }
+    await prisma.employeeRequest.update({
+      where: { id: requestId },
+      data: {
+        status: action,
+        reviewNote: `${action === "APPROVED" ? "Approved" : "Rejected"} via Admin Email.`,
+        reviewedAt: new Date(),
+      },
+    });
+    return res.send(`<div style="font-family: Arial, sans-serif; padding: 32px; text-align: center;"><h2>Order ${action === "APPROVED" ? "Approved ✅" : "Rejected ❌"}</h2><p>Request #${requestId.slice(0, 8)} has been updated.</p></div>`);
+  } catch (err) {
+    return res.status(400).send("<h3>This approval link is invalid or has expired.</h3>");
+  }
+});
+
 router.use(requireAuth);
+
+router.get("/order-email-settings", (_req, res) => {
+  res.json(readOrderEmailSettings());
+});
+
+router.put("/order-email-settings", checkRolePermission(["inventory", "inventory-settings", "admin"]), (req, res) => {
+  const raw = req.body?.adminOrderEmails ?? req.body?.adminOrderEmail ?? [];
+  const list = Array.isArray(raw) ? raw : String(raw).split(",");
+  const adminOrderEmails = Array.from(
+    new Set(list.map((e) => String(e || "").trim()).filter(Boolean))
+  );
+  for (const email of adminOrderEmails) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ message: `Invalid email address: ${email}` });
+    }
+  }
+  const updated = {
+    adminOrderEmails,
+    notifyShortageItem: req.body?.notifyShortageItem ?? true,
+    notifyOutOfStockItem: req.body?.notifyOutOfStockItem ?? true,
+    notifyViewInventoryOrder: req.body?.notifyViewInventoryOrder ?? true,
+  };
+  writeOrderEmailSettings(updated);
+  res.json(updated);
+});
 
 /*
 |--------------------------------------------------------------------------
@@ -510,16 +865,8 @@ function calculateOvertimeHours(workedHours, isHolidayOrSunday = false) {
   const hours = Number(workedHours);
   if (!Number.isFinite(hours) || hours <= 0) return 0;
 
-  if (isHolidayOrSunday) {
-    const rawMinutes = Math.round(hours * 60);
-    const roundedOtMinutes = Math.floor(rawMinutes / 15) * 15;
-    return roundedOtMinutes > 0 ? parseFloat((roundedOtMinutes / 60).toFixed(2)) : 0;
-  }
-
-  if (hours <= 8) return 0;
-  const rawOvertimeHours = hours - 8;
-  const rawOvertimeMinutes = Math.round(rawOvertimeHours * 60);
-  const roundedOtMinutes = Math.floor(rawOvertimeMinutes / 15) * 15;
+  const rawMinutes = Math.round(hours * 60);
+  const roundedOtMinutes = Math.floor(rawMinutes / 15) * 15;
   return roundedOtMinutes > 0 ? parseFloat((roundedOtMinutes / 60).toFixed(2)) : 0;
 }
 
@@ -1946,6 +2293,21 @@ router.post(["/my", "/"], async (req, res) => {
     });
 
     // Trigger shortage/out-of-stock email alert (immediate for Emergency, 6 PM digest for Normal/Urgent)
+    if (parsed.data.type === "EQUIPMENT") {
+      const { adminOrderEmails, notifyViewInventoryOrder } = readOrderEmailSettings();
+      if (notifyViewInventoryOrder !== false && adminOrderEmails.length > 0) {
+        const baseUrl = `${req.protocol}://${req.get("host")}`;
+        sendAdminOrderEmail({
+          adminOrderEmails,
+          requestId: createdRequest.id,
+          employeeName: req.user.fullName || employee.employeeCode,
+          employeeEmail: req.user.email,
+          subject: parsed.data.subject,
+          description: finalDescription,
+          baseUrl,
+        });
+      }
+    }
     let emailError = null;
     if (parsed.data.type === "EQUIPMENT" && finalDescription) {
       try {
@@ -2085,18 +2447,8 @@ router.post(["/my", "/"], async (req, res) => {
       }
     }
 
-    // If this is a project-related equipment request, auto-add to the chosen project immediately
+    // If this is a project-related equipment request, project product is added only after employee clicks "Item Found"
     if (parsed.data.type === "EQUIPMENT") {
-      const descText = createdRequest.description || "";
-      const catMatch = descText.match(/Category:\s*([^\n\r|]+)/i);
-      const catVal = catMatch ? catMatch[1].trim().toLowerCase() : "";
-      if (catVal === "project" || catVal === "product") {
-        try {
-          await addOrEnsureProductInProject(createdRequest, employee.userId || employee.id);
-        } catch (projErr) {
-          console.warn("⚠️ addOrEnsureProductInProject on request creation error:", projErr);
-        }
-      }
       if (isAdminUser) {
         try {
           const finalReviewNote = await handleInventoryStockUpdate(createdRequest, "Admin equipment request auto-approved.");
@@ -3334,7 +3686,7 @@ async function handleInventoryStockUpdate(request, note, isProductFoundAction = 
       if (returnProjNote) {
         stockNote = stockNote ? `${stockNote} | ${returnProjNote}` : returnProjNote;
       }
-    } else {
+    } else if (isProductFoundAction) {
       const projectNote = await addOrEnsureProductInProject(request, request.reviewedById);
       if (projectNote) {
         stockNote = stockNote ? `${stockNote} | ${projectNote}` : projectNote;

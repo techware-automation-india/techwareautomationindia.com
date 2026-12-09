@@ -552,9 +552,45 @@ export default function RequestToolsInventory() {
   ]);
 
   const [hasAccess, setHasAccess] = useState(() => hasModuleAccess("requests-tools-inventory"));
+  const [myTakenItemKeys, setMyTakenItemKeys] = useState(null);
 
   useEffect(() => {
     setHasAccess(hasModuleAccess("requests-tools-inventory"));
+    apiGet("/requests/my")
+      .then((res) => {
+        const reqs = Array.isArray(res?.requests) ? res.requests : [];
+        const keys = new Set();
+        for (const r of reqs) {
+          if (r.type !== "EQUIPMENT") continue;
+          if (!["APPROVED", "COMPLETED"].includes(r.status)) continue;
+          const desc = String(r.description || "");
+          const subj = String(r.subject || "");
+          const isReturn =
+            desc.toLowerCase().includes("action type: return") ||
+            subj.toLowerCase().includes("inventory return");
+          if (isReturn) continue;
+
+          const pidM = desc.match(/Product ID:\s*([^\n\r|]+)/i);
+          const inmM = desc.match(/Item Name:\s*([^\n\r|]+)/i) || desc.match(/Tool \/ Item Name:\s*([^\n\r|]+)/i);
+          if (pidM?.[1]) keys.add(pidM[1].trim().toLowerCase());
+          if (inmM?.[1]) keys.add(inmM[1].trim().toLowerCase());
+
+          for (const line of desc.split("\n")) {
+            const m1 = line.match(/^\d+\.\s*\[([^\]]+)\]\s*(.+?)\s*\(Qty:/i);
+            if (m1) {
+              if (m1[1]) keys.add(m1[1].trim().toLowerCase());
+              if (m1[2]) keys.add(m1[2].trim().toLowerCase());
+            }
+            const m2 = line.match(/^\d+\.\s*(.+?)\s*\(([^)]+)\)\s*[—-]\s*Qty:/i);
+            if (m2) {
+              if (m2[1]) keys.add(m2[1].trim().toLowerCase());
+              if (m2[2]) keys.add(m2[2].trim().toLowerCase());
+            }
+          }
+        }
+        setMyTakenItemKeys(keys);
+      })
+      .catch(() => setMyTakenItemKeys(new Set()));
   }, []);
 
   // Pre-fill form state when navigated from MyTools.jsx Product Return button
@@ -1880,6 +1916,14 @@ export default function RequestToolsInventory() {
 
             // Items filtered by category hierarchy or fallback productType
             const filteredForThisItem = inventoryItems.filter((i) => {
+              if (form.actionType === "Return" && myTakenItemKeys instanceof Set) {
+                const c = (i.code || "").toLowerCase().trim();
+                const s = (i.sku || "").toLowerCase().trim();
+                const n = (i.name || "").toLowerCase().trim();
+                if (!myTakenItemKeys.has(c) && !myTakenItemKeys.has(s) && !myTakenItemKeys.has(n)) {
+                  return false;
+                }
+              }
               if (activeScopeCatId && activeScopeCatId !== "ALL") {
                 return isItemInCategoryId(i, activeScopeCatId, adminCategoriesList);
               }

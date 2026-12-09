@@ -1,0 +1,3 @@
+{
+  "ignore": ["order-email-settings.json", "data/*"]
+}

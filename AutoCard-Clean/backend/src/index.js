@@ -35,6 +35,7 @@ import inventoryRouter from "./routes/inventory.js";
 import toolSettingsRouter from "./routes/toolSettings.js";
 
 const app = express();
+app.set("trust proxy", 1);
 const PORT = process.env.PORT || 4000;
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

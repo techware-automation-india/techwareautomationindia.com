@@ -1,5 +1,12 @@
 {
   "adminOrderEmails": [
-    "ak0462463@gmail.com"
-  ]
+    "ak0462463@gmail.com",
+    "info.techwaremarket@gmail.com"
+  ],
+  "notifyShortageItem": true,
+  "notifyOutOfStockItem": true,
+  "notifyViewInventoryOrder": true,
+  "outOfStockDay": 3,
+  "outOfStockTime": "17:00",
+  "shortageDigestTime": "16:39"
 }

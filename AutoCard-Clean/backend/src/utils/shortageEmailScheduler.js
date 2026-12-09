@@ -138,21 +138,36 @@ async function sendWeeklyOutOfStockEmail(now, toEmails) {
     }
     const oosItems = await prisma.inventoryItem.findMany({
       where: { quantity: { lte: 0 } },
-      select: { id: true, name: true, code: true, sku: true, unit: true, category: true },
+      select: { id: true, name: true, code: true, sku: true, unit: true, category: true, specifications: true, description: true },
       orderBy: { name: "asc" },
     });
     if (!oosItems.length || !toEmails.length) return;
 
-    const shortages = oosItems.map((it) => ({
-      requestId: "WEEKLY-OOS",
-      requestedBy: "Weekly Stock Audit",
-      categoryPath: it.category || "Inventory",
-      name: `${it.name}${it.code || it.sku ? ` (${it.code || it.sku})` : ""}`,
-      requestedQty: 0,
-      availableQty: 0,
-      shortageQty: 0,
-      unit: it.unit || "Nos",
-    }));
+    const shortages = oosItems.map((it) => {
+      let specStr = "";
+      if (it.specifications) {
+        let raw = it.specifications;
+        if (typeof raw === "string") {
+          try { raw = JSON.parse(raw); } catch {}
+        }
+        if (Array.isArray(raw)) {
+          specStr = raw.filter((s) => s && (s.key || s.value)).map((s) => `${s.key || ""}: ${s.value || ""}`.trim()).join(", ");
+        } else if (raw && typeof raw === "object") {
+          specStr = Object.entries(raw).map(([k, v]) => `${k}: ${v}`).join(", ");
+        }
+      }
+      return {
+        requestId: "WEEKLY-OOS",
+        requestedBy: "Weekly Stock Audit",
+        categoryPath: it.category || "Inventory",
+        name: `${it.name}${it.code || it.sku ? ` (${it.code || it.sku})` : ""}`,
+        specs: specStr || it.description || "—",
+        requestedQty: 0,
+        availableQty: 0,
+        shortageQty: 0,
+        unit: it.unit || "Nos",
+      };
+    });
 
     await sendDailyShortageDigestEmail({
       toEmails,
@@ -171,17 +186,49 @@ export function startDailyShortageEmailScheduler() {
       const now = new Date();
       const hour = now.getHours();
       const minute = now.getMinutes();
-      if ((hour !== 17 && hour !== 11) || minute !== 0) return;
+      // Weekly Out-of-Stock Report (configurable day & time in Order Email Settings, default Friday 17:00)
+      let oosDay = 5;
+      let oosHour = 17;
+      let oosMinute = 0;
+      try {
+        if (fs.existsSync(orderEmailSettingsPath)) {
+          const cfg = JSON.parse(fs.readFileSync(orderEmailSettingsPath, "utf8"));
+          if (Number.isInteger(Number(cfg?.outOfStockDay))) oosDay = Number(cfg.outOfStockDay);
+          if (/^\d{2}:\d{2}$/.test(String(cfg?.outOfStockTime || ""))) {
+            const [h, m] = String(cfg.outOfStockTime).split(":").map(Number);
+            if (!Number.isNaN(h) && !Number.isNaN(m)) {
+              oosHour = h;
+              oosMinute = m;
+            }
+          }
+        }
+      } catch {}
 
-      // Weekly Friday 5:00 PM Out-of-Stock Report
-      if (now.getDay() === 5 && hour === 17 && minute === 0) {
-        const friKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      if (now.getDay() === oosDay && hour === oosHour && minute === oosMinute) {
+        const friKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}-${oosHour}:${oosMinute}`;
         if (lastFridayOosKey !== friKey) {
           lastFridayOosKey = friKey;
           const baseEmails = await getRecipientEmails();
           await sendWeeklyOutOfStockEmail(now, baseEmails);
         }
       }
+
+      let digestHour = 17;
+      let digestMinute = 0;
+      try {
+        if (fs.existsSync(orderEmailSettingsPath)) {
+          const cfg = JSON.parse(fs.readFileSync(orderEmailSettingsPath, "utf8"));
+          if (/^\d{2}:\d{2}$/.test(String(cfg?.shortageDigestTime || ""))) {
+            const [dh, dm] = String(cfg.shortageDigestTime).split(":").map(Number);
+            if (!Number.isNaN(dh) && !Number.isNaN(dm)) {
+              digestHour = dh;
+              digestMinute = dm;
+            }
+          }
+        }
+      } catch {}
+
+      if (hour !== digestHour || minute !== digestMinute) return;
 
       const dateKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}-${hour}`;
       if (lastSentDateKey === dateKey) return;

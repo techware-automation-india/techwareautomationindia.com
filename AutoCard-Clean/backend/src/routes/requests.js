@@ -28,6 +28,9 @@ function readOrderEmailSettings() {
         notifyShortageItem: parsed?.notifyShortageItem ?? true,
         notifyOutOfStockItem: parsed?.notifyOutOfStockItem ?? true,
         notifyViewInventoryOrder: parsed?.notifyViewInventoryOrder ?? true,
+        outOfStockDay: parsed?.outOfStockDay ?? 5,
+        outOfStockTime: parsed?.outOfStockTime || "17:00",
+        shortageDigestTime: parsed?.shortageDigestTime || "17:00",
       };
     }
   } catch (err) {
@@ -38,6 +41,9 @@ function readOrderEmailSettings() {
     notifyShortageItem: true,
     notifyOutOfStockItem: true,
     notifyViewInventoryOrder: true,
+    outOfStockDay: 5,
+    outOfStockTime: "17:00",
+    shortageDigestTime: "17:00",
   };
 }
 
@@ -199,6 +205,7 @@ async function sendAdminOrderEmail({ adminOrderEmails, requestId, employeeName, 
     const { items, note, category, projectName, projectCode, actionType, urgency } = parseOrderItemsFromDescription(description);
 
     // Enrich items with Technical Specification from inventoryItem
+    let hasOutOfStockItem = false;
     for (const it of items) {
       try {
         const inv = await prisma.inventoryItem.findFirst({
@@ -208,8 +215,11 @@ async function sendAdminOrderEmail({ adminOrderEmails, requestId, employeeName, 
               ...(it.name ? [{ name: it.name }] : []),
             ],
           },
-          select: { specifications: true, description: true },
+          select: { specifications: true, description: true, quantity: true },
         });
+        if (inv && Number(inv.quantity || 0) <= 0) {
+          hasOutOfStockItem = true;
+        }
         let specStr = "";
         if (inv?.specifications) {
           let raw = inv.specifications;
@@ -283,10 +293,10 @@ async function sendAdminOrderEmail({ adminOrderEmails, requestId, employeeName, 
             </thead>
             <tbody>${rowsHtml}</tbody>
           </table>
-          <div style="margin-top: 22px;">
-            <a href="${approveUrl}" style="display: inline-block; padding: 10px 22px; background: #059669; color: #fff; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 14px;">Approve Order</a>
-            <a href="${rejectUrl}" style="display: inline-block; padding: 10px 22px; background: #e11d48; color: #fff; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 14px; margin-left: 10px;">Reject Order</a>
-          </div>
+          ${hasOutOfStockItem ? `
+          <div style="margin-top: 18px; padding: 10px 14px; background: #fff1f2; border: 1px solid #fecdd3; border-radius: 8px; color: #be123c; font-size: 13px; font-weight: 600;">
+            One or more requested items are currently Out of Stock.
+          </div>` : ""}
         </div>
       `,
       ...(pdfBuffer
@@ -366,6 +376,9 @@ router.put("/order-email-settings", checkRolePermission(["inventory", "inventory
     notifyShortageItem: req.body?.notifyShortageItem ?? true,
     notifyOutOfStockItem: req.body?.notifyOutOfStockItem ?? true,
     notifyViewInventoryOrder: req.body?.notifyViewInventoryOrder ?? true,
+    outOfStockDay: Number.isInteger(Number(req.body?.outOfStockDay)) ? Number(req.body.outOfStockDay) : 5,
+    outOfStockTime: /^\d{2}:\d{2}$/.test(String(req.body?.outOfStockTime || "")) ? String(req.body.outOfStockTime) : "17:00",
+    shortageDigestTime: /^\d{2}:\d{2}$/.test(String(req.body?.shortageDigestTime || "")) ? String(req.body.shortageDigestTime) : "17:00",
   };
   writeOrderEmailSettings(updated);
   res.json(updated);

@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import PDFDocument from "pdfkit";
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 const __filename = fileURLToPath(import.meta.url);
@@ -1135,21 +1136,52 @@ const buildShortagePdfBuffer = ({ title, subtitle, rows }) =>
       doc.on("end", () => resolve(Buffer.concat(chunks)));
       doc.on("error", reject);
 
-      doc.fontSize(16).fillColor("#111827").text("Techware Automation India", { align: "left" });
-      doc.fontSize(13).fillColor("#dc2626").text(title, { align: "left" });
-      if (subtitle) {
-        doc.moveDown(0.3).fontSize(10).fillColor("#4b5563").text(subtitle);
+      if (fs.existsSync(logoPath)) {
+        try {
+          doc.image(logoPath, 40, 35, { width: 52 });
+        } catch {}
       }
-      doc.moveDown(0.8);
+      doc.fontSize(16).font("Helvetica-Bold").fillColor("#0f172a").text("Techware Automation India", 105, 36);
+      doc.fontSize(9).font("Helvetica").fillColor("#475569").text("Khasra No. 1099, Vikas Nagar Industrial Area, Meerut Road", 105, 56);
+      doc.text("Ghaziabad, Uttar Pradesh - 201003  |  www.techwareautomationindia.com", 105, 69);
+
+      doc.moveTo(40, 96).lineTo(555, 96).strokeColor("#cbd5e1").lineWidth(1).stroke();
+
+      doc.fontSize(13).font("Helvetica-Bold").fillColor("#1e3a8a").text(title || "Shortage & Out-of-Stock Report", 40, 108);
+      if (subtitle) {
+        doc.fontSize(9.5).font("Helvetica").fillColor("#475569").text(subtitle, 40, 126);
+      }
+
+      let y = subtitle ? 148 : 132;
+      doc.rect(40, y, 515, 24).fillColor("#1e3a8a").fill();
+      doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(9);
+      doc.text("S.No", 44, y + 7, { width: 25, align: "center" });
+      doc.text("Item Name", 72, y + 7, { width: 120 });
+      doc.text("Category", 196, y + 7, { width: 80 });
+      doc.text("Tech. Spec.", 280, y + 7, { width: 120 });
+      doc.text("Req", 404, y + 7, { width: 46, align: "right" });
+      doc.text("Stock", 454, y + 7, { width: 46, align: "right" });
+      doc.text("Short", 504, y + 7, { width: 46, align: "right" });
+      y += 24;
 
       rows.forEach((r, idx) => {
-        doc
-          .fontSize(10)
-          .fillColor("#111827")
-          .text(
-            `${idx + 1}. ${r.name}  |  Category: ${r.categoryPath || r.rootPath || "—"}  |  Requested: ${r.requestedQty} ${r.unit || "Nos"}  |  In Stock: ${r.availableQty} ${r.unit || "Nos"}  |  Shortage: ${r.shortageQty} ${r.unit || "Nos"}`,
-            { lineGap: 3 }
-          );
+        if (y > 750) {
+          doc.addPage();
+          y = 50;
+        }
+        if (idx % 2 === 1) {
+          doc.rect(40, y, 515, 22).fillColor("#f8fafc").fill();
+        }
+        doc.rect(40, y, 515, 22).strokeColor("#e2e8f0").stroke();
+        doc.fillColor("#0f172a").font("Helvetica-Bold").fontSize(8.5);
+        doc.text(String(idx + 1), 44, y + 6, { width: 25, align: "center" });
+        doc.text(r.name || "—", 72, y + 6, { width: 120 });
+        doc.font("Helvetica").fillColor("#334155").text(r.categoryPath || r.rootPath || "—", 196, y + 6, { width: 80 });
+        doc.font("Helvetica-Bold").fillColor("#0f172a").text(r.specs || "—", 280, y + 6, { width: 120 });
+        doc.text(`${r.requestedQty ?? 0}`, 404, y + 6, { width: 46, align: "right" });
+        doc.text(`${r.availableQty ?? 0}`, 454, y + 6, { width: 46, align: "right" });
+        doc.fillColor("#dc2626").text(`${r.shortageQty ?? 0}`, 504, y + 6, { width: 46, align: "right" });
+        y += 22;
       });
 
       doc.end();
@@ -1236,6 +1268,7 @@ export const sendShortageAlertEmail = async ({
                 <tr style="background:#f9fafb;border-bottom:2px solid #e5e7eb;">
                   <th style="padding:10px 12px;text-align:left;color:#374151;">Category (Root 1–4)</th>
                   <th style="padding:10px 12px;text-align:left;color:#374151;">Item Name</th>
+                  <th style="padding:10px 12px;text-align:left;color:#374151;">Technical Specification</th>
                   <th style="padding:10px 12px;text-align:center;color:#374151;">Requested</th>
                   <th style="padding:10px 12px;text-align:center;color:#374151;">In Stock</th>
                   <th style="padding:10px 12px;text-align:center;color:#dc2626;">Shortage</th>
@@ -1275,6 +1308,7 @@ export const sendDailyShortageDigestEmail = async ({ toEmails, shortages, dateLa
             <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;">${s.requestedBy || "Employee"}</td>
             <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;color:#4b5563;">${s.categoryPath || s.rootPath || "—"}</td>
             <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;font-weight:600;color:#111827;">${s.name}</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;color:#111827;">${s.specs || "—"}</td>
             <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;text-align:center;">${s.requestedQty} ${s.unit || "Nos"}</td>
             <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;text-align:center;">${s.availableQty} ${s.unit || "Nos"}</td>
             <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;text-align:center;color:#d97706;font-weight:700;">${s.shortageQty} ${s.unit || "Nos"}</td>
@@ -1319,6 +1353,7 @@ const hasLogo = fs.existsSync(logoPath);
                   <th style="padding:10px 12px;text-align:left;color:#374151;">Requested By</th>
                   <th style="padding:10px 12px;text-align:left;color:#374151;">Category (Root 1–4)</th>
                   <th style="padding:10px 12px;text-align:left;color:#374151;">Item Name</th>
+                  <th style="padding:10px 12px;text-align:left;color:#374151;">Technical Specification</th>
                   <th style="padding:10px 12px;text-align:center;color:#374151;">Requested</th>
                   <th style="padding:10px 12px;text-align:center;color:#374151;">In Stock</th>
                   <th style="padding:10px 12px;text-align:center;color:#d97706;">Shortage</th>

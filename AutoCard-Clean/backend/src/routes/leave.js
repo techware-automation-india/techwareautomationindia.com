@@ -22,6 +22,59 @@ function countWorkingDays(start, end) {
   return count;
 }
 
+function getIndiaDateKey(date = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+async function validatePreviousAbsence(employeeId, startDate, endDate) {
+  const todayKey = getIndiaDateKey();
+  if (startDate >= todayKey) return null;
+
+  const attendance = await prisma.attendance.findMany({
+    where: {
+      employeeId,
+      date: {
+        gte: new Date(`${startDate}T00:00:00+05:30`),
+        lte: new Date(`${endDate}T23:59:59.999+05:30`),
+      },
+    },
+    select: { date: true, status: true },
+  });
+  const attendanceByDate = new Map();
+  for (const record of attendance) {
+    const dateKey = getIndiaDateKey(record.date);
+    const records = attendanceByDate.get(dateKey) || [];
+    records.push(record);
+    attendanceByDate.set(dateKey, records);
+  }
+
+  const current = new Date(`${startDate}T12:00:00.000Z`);
+  const last = new Date(`${endDate}T12:00:00.000Z`);
+  while (current <= last) {
+    const dateKey = current.toISOString().slice(0, 10);
+    if (current.getUTCDay() !== 0 && dateKey < todayKey) {
+      const records = attendanceByDate.get(dateKey) || [];
+      const conflictingRecord = records.find((record) =>
+        ["PRESENT", "PENDING_APPROVAL"].includes(record.status)
+      );
+      if (conflictingRecord) {
+        return `Cannot record leave: employee has ${conflictingRecord.status} attendance on ${dateKey}.`;
+      }
+      if (records.length > 0 && !records.some((record) => record.status === "ABSENT")) {
+        return `Cannot record previous leave: employee has no Absent attendance on ${dateKey}.`;
+      }
+    }
+    current.setUTCDate(current.getUTCDate() + 1);
+  }
+
+  return null;
+}
+
 /** Ensure a LeaveBalance row exists for employee+leaveType+year, return it. */
 function getAcademicYear(date = new Date()) {
   const y = date.getFullYear();
@@ -246,6 +299,11 @@ router.post("/apply", requireAuth, checkRolePermission(["requests-apply-leave", 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const advanceDays = leaveType.minAdvanceNoticeDays ?? 0;
+    if (!isAdminUser && start < today) {
+      return res.status(400).json({
+        message: "Previous-date leave requests can only be submitted by Admin.",
+      });
+    }
     if (!isAdminUser && advanceDays > 0) {
       const minAllowedStart = new Date(today);
       minAllowedStart.setDate(minAllowedStart.getDate() + advanceDays);
@@ -259,6 +317,11 @@ router.post("/apply", requireAuth, checkRolePermission(["requests-apply-leave", 
     const totalDays = countWorkingDays(start, end);
     if (totalDays === 0) {
       return res.status(400).json({ message: "No working days in the selected date range." });
+    }
+
+    const absenceError = await validatePreviousAbsence(profile.id, startDate, endDate);
+    if (absenceError) {
+      return res.status(400).json({ message: absenceError });
     }
 
     // ── Max consecutive days rule ─────────────────────────────
@@ -311,7 +374,7 @@ router.post("/apply", requireAuth, checkRolePermission(["requests-apply-leave", 
             ? "Auto-approved (Admin leave does not require approval)."
             : isEmergencyLeave
             ? "Auto-approved EML leave (emergency leave does not require approval)."
-            : "Auto-approved (no approval required for this leave type)",
+            : null,
           reviewedAt: new Date(),
           ...(isAdminUser && { reviewedById: req.user.id }),
         }),
@@ -593,6 +656,113 @@ router.get("/admin/employee-balances", requireAuth, checkRolePermission(["leave-
   } catch (err) {
     console.error("Get all employee balances error:", err);
     res.status(500).json({ message: err.message || "Failed to load employee leave balances." });
+  }
+});
+
+// POST /api/leave/admin/apply-for-employee – Admin submits a previous/current leave for any team member (auto-approved)
+router.post("/admin/apply-for-employee", requireAuth, checkRolePermission(["leave-policy-types", "approvals-leave", "approvals", "requests"]), async (req, res) => {
+  try {
+    const { employeeId, leaveTypeId, startDate, endDate, reason } = req.body || {};
+    if (!employeeId || !leaveTypeId || !startDate || !endDate) {
+      return res.status(400).json({ message: "Employee, leave type, start date, and end date are required." });
+    }
+
+    const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+    if (!datePattern.test(startDate) || !datePattern.test(endDate)) {
+      return res.status(400).json({ message: "Invalid start or end date." });
+    }
+    const start = new Date(`${startDate}T00:00:00.000Z`);
+    const end = new Date(`${endDate}T00:00:00.000Z`);
+    if (
+      Number.isNaN(start.getTime()) ||
+      Number.isNaN(end.getTime()) ||
+      start.toISOString().slice(0, 10) !== startDate ||
+      end.toISOString().slice(0, 10) !== endDate ||
+      end < start
+    ) {
+      return res.status(400).json({ message: "Invalid start or end date." });
+    }
+
+    const employee = await prisma.employeeProfile.findUnique({
+      where: { id: String(employeeId) },
+      select: { id: true },
+    });
+    if (!employee) return res.status(404).json({ message: "Employee not found." });
+
+    const leaveType = await prisma.leaveType.findUnique({ where: { id: String(leaveTypeId) } });
+    if (!leaveType || !leaveType.isActive) {
+      return res.status(404).json({ message: "Leave type not found or inactive." });
+    }
+
+    const totalDays = countWorkingDays(start, end);
+    if (totalDays === 0) {
+      return res.status(400).json({ message: "No working days in the selected date range." });
+    }
+
+    if (leaveType.maxConsecutiveDays > 0 && totalDays > leaveType.maxConsecutiveDays) {
+      return res.status(400).json({
+        message: `This leave type allows a maximum of ${leaveType.maxConsecutiveDays} consecutive day(s).`,
+      });
+    }
+
+    const year = getAcademicYear(start);
+    const balance = await ensureBalance(employee.id, leaveType.id, year, leaveType);
+    const remaining = balance.allocated - balance.used;
+    if (totalDays > remaining) {
+      return res.status(400).json({
+        message: `Insufficient balance. The employee has ${Math.max(0, remaining)} day(s) remaining for ${leaveType.name}.`,
+      });
+    }
+
+    const overlap = await prisma.leaveRequest.findFirst({
+      where: {
+        employeeId: employee.id,
+        status: { in: ["PENDING", "APPROVED"] },
+        startDate: { lte: end },
+        endDate: { gte: start },
+      },
+    });
+    if (overlap) {
+      return res.status(400).json({
+        message: "The employee already has a pending or approved leave request overlapping these dates.",
+      });
+    }
+
+    const absenceError = await validatePreviousAbsence(employee.id, startDate, endDate);
+    if (absenceError) {
+      return res.status(400).json({ message: absenceError });
+    }
+
+    const [created] = await prisma.$transaction([
+      prisma.leaveRequest.create({
+        data: {
+          employeeId: employee.id,
+          leaveTypeId: leaveType.id,
+          startDate: start,
+          endDate: end,
+          totalDays,
+          reason: String(reason || "").trim() || "Added by Admin",
+          status: "APPROVED",
+          reviewedById: req.user.id,
+          reviewNote: null,
+          reviewedAt: new Date(),
+        },
+      }),
+      prisma.leaveBalance.update({
+        where: { id: balance.id },
+        data: { used: { increment: totalDays } },
+      }),
+    ]);
+
+    await syncLeaveAttendanceRecords(employee.id, start, end, leaveType.name);
+
+    res.status(201).json({
+      message: `Leave (${totalDays} day(s)) recorded and approved.`,
+      request: created,
+    });
+  } catch (err) {
+    console.error("Admin apply-for-employee error:", err);
+    res.status(500).json({ message: err.message || "Failed to record team leave." });
   }
 });
 

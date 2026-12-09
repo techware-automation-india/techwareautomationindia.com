@@ -32,6 +32,47 @@ const LeavePolicy = () => {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [historyModal, setHistoryModal] = useState(null);
+  const [showTeamPrevLeaveModal, setShowTeamPrevLeaveModal] = useState(false);
+  const [teamEmployees, setTeamEmployees] = useState([]);
+  const [submittingTeamPrevLeave, setSubmittingTeamPrevLeave] = useState(false);
+  const [teamPrevForm, setTeamPrevForm] = useState({
+    employeeId: "",
+    leaveTypeId: "",
+    startDate: "",
+    endDate: "",
+    reason: "",
+  });
+
+  const openTeamPrevLeaveModal = async () => {
+    setShowTeamPrevLeaveModal(true);
+    if (teamEmployees.length === 0) {
+      try {
+        const data = await apiGet(`/leave/admin/employee-balances?year=${selectedLeaveYear}`);
+        setTeamEmployees(data.employees || []);
+      } catch (err) {
+        toast.error(err.message || "Failed to load team employees.");
+      }
+    }
+  };
+
+  const handleTeamPrevLeaveSubmit = async (e) => {
+    e.preventDefault();
+    if (!teamPrevForm.employeeId || !teamPrevForm.leaveTypeId || !teamPrevForm.startDate || !teamPrevForm.endDate) {
+      toast.error("Please fill all required fields.");
+      return;
+    }
+    setSubmittingTeamPrevLeave(true);
+    try {
+      const res = await apiPost("/leave/admin/apply-for-employee", teamPrevForm);
+      toast.success(res?.message || "Team previous leave recorded!");
+      setShowTeamPrevLeaveModal(false);
+      setTeamPrevForm({ employeeId: "", leaveTypeId: "", startDate: "", endDate: "", reason: "" });
+    } catch (err) {
+      toast.error(err.message || "Failed to record team leave.");
+    } finally {
+      setSubmittingTeamPrevLeave(false);
+    }
+  };
 
   const openLeaveHistory = async (emp, balance) => {
     setHistoryModal({
@@ -363,7 +404,7 @@ const LeavePolicy = () => {
           </div>
           {historyModal && (
             <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-              <div className="bg-card text-card-foreground border border-border rounded-2xl shadow-xl max-w-lg w-full max-h-[85vh] overflow-hidden flex flex-col">
+              <div className="bg-card text-card-foreground border border-border rounded-2xl shadow-xl max-w-4xl w-full max-h-[85vh] overflow-hidden flex flex-col">
                 <div className="flex items-center justify-between p-4 border-b border-border bg-secondary/20">
                   <div>
                     <h3 className="font-bold text-base text-foreground">
@@ -393,7 +434,9 @@ const LeavePolicy = () => {
                           <tr className="border-b border-border bg-secondary/30 text-left text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                             <th className="px-3 py-2.5">S.No</th>
                             <th className="px-3 py-2.5">Request Create Date</th>
-                            <th className="px-3 py-2.5">Leave Days (When To)</th>
+                            <th className="px-3 py-2.5">From Date</th>
+                            <th className="px-3 py-2.5">To Date</th>
+                            <th className="px-3 py-2.5">Days</th>
                             <th className="px-3 py-2.5">Reason</th>
                             <th className="px-3 py-2.5">Status</th>
                           </tr>
@@ -405,16 +448,14 @@ const LeavePolicy = () => {
                               <td className="px-3 py-2.5 text-foreground whitespace-nowrap">
                                 {lr.createdAt ? new Date(lr.createdAt).toLocaleDateString("en-IN") : "—"}
                               </td>
-                              <td className="px-3 py-2.5 text-foreground">
-                                <div className="font-semibold">
-                                  {lr.startDate ? new Date(lr.startDate).toLocaleDateString("en-IN") : "—"}
-                                  {lr.endDate && lr.endDate !== lr.startDate
-                                    ? ` → ${new Date(lr.endDate).toLocaleDateString("en-IN")}`
-                                    : ""}
-                                </div>
-                                <div className="text-[11px] text-muted-foreground">
-                                  {lr.days ?? lr.totalDays ?? "—"} day(s)
-                                </div>
+                              <td className="px-3 py-2.5 font-semibold text-foreground whitespace-nowrap">
+                                {lr.startDate ? new Date(lr.startDate).toLocaleDateString("en-IN") : "—"}
+                              </td>
+                              <td className="px-3 py-2.5 font-semibold text-foreground whitespace-nowrap">
+                                {lr.endDate ? new Date(lr.endDate).toLocaleDateString("en-IN") : lr.startDate ? new Date(lr.startDate).toLocaleDateString("en-IN") : "—"}
+                              </td>
+                              <td className="px-3 py-2.5 font-semibold text-foreground whitespace-nowrap">
+                                {lr.days ?? lr.totalDays ?? "—"} day(s)
                               </td>
                               <td className="px-3 py-2.5 text-muted-foreground max-w-[200px] break-words">
                                 {lr.reason || lr.comment || "—"}
@@ -460,14 +501,24 @@ const LeavePolicy = () => {
           <h1 className="font-display text-2xl font-bold">Leave Policy</h1>
           <p className="text-sm text-muted-foreground">Define leave types, annual allowances, and rules.</p>
         </div>
-        <button
-          type="button"
-          onClick={openEmpLeavesModal}
-          className="ml-auto inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 transition-colors shrink-0"
-        >
-          <Users className="h-4 w-4" />
-          Employee Leave List
-        </button>
+        <div className="ml-auto flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={openTeamPrevLeaveModal}
+            className="inline-flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/10 px-4 py-2.5 text-sm font-semibold text-primary hover:bg-primary/15 transition-colors"
+          >
+            <Plus className="h-4 w-4" />
+            Team Previous Leave
+          </button>
+          <button
+            type="button"
+            onClick={openEmpLeavesModal}
+            className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 transition-colors"
+          >
+            <Users className="h-4 w-4" />
+            Employee Leave List
+          </button>
+        </div>
       </div>
 
       {/* Create / edit form */}
@@ -891,7 +942,7 @@ const LeavePolicy = () => {
           </div>
           {historyModal && (
             <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-              <div className="bg-card text-card-foreground border border-border rounded-2xl shadow-xl max-w-lg w-full max-h-[85vh] overflow-hidden flex flex-col">
+              <div className="bg-card text-card-foreground border border-border rounded-2xl shadow-xl max-w-4xl w-full max-h-[85vh] overflow-hidden flex flex-col">
                 <div className="flex items-center justify-between p-4 border-b border-border bg-secondary/20">
                   <div>
                     <h3 className="font-bold text-base text-foreground">
@@ -921,7 +972,9 @@ const LeavePolicy = () => {
                           <tr className="border-b border-border bg-secondary/30 text-left text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                             <th className="px-3 py-2.5">S.No</th>
                             <th className="px-3 py-2.5">Request Create Date</th>
-                            <th className="px-3 py-2.5">Leave Days (When To)</th>
+                            <th className="px-3 py-2.5">From Date</th>
+                            <th className="px-3 py-2.5">To Date</th>
+                            <th className="px-3 py-2.5">Days</th>
                             <th className="px-3 py-2.5">Reason</th>
                             <th className="px-3 py-2.5">Status</th>
                           </tr>
@@ -933,16 +986,14 @@ const LeavePolicy = () => {
                               <td className="px-3 py-2.5 text-foreground whitespace-nowrap">
                                 {lr.createdAt ? new Date(lr.createdAt).toLocaleDateString("en-IN") : "—"}
                               </td>
-                              <td className="px-3 py-2.5 text-foreground">
-                                <div className="font-semibold">
-                                  {lr.startDate ? new Date(lr.startDate).toLocaleDateString("en-IN") : "—"}
-                                  {lr.endDate && lr.endDate !== lr.startDate
-                                    ? ` → ${new Date(lr.endDate).toLocaleDateString("en-IN")}`
-                                    : ""}
-                                </div>
-                                <div className="text-[11px] text-muted-foreground">
-                                  {lr.days ?? lr.totalDays ?? "—"} day(s)
-                                </div>
+                              <td className="px-3 py-2.5 font-semibold text-foreground whitespace-nowrap">
+                                {lr.startDate ? new Date(lr.startDate).toLocaleDateString("en-IN") : "—"}
+                              </td>
+                              <td className="px-3 py-2.5 font-semibold text-foreground whitespace-nowrap">
+                                {lr.endDate ? new Date(lr.endDate).toLocaleDateString("en-IN") : lr.startDate ? new Date(lr.startDate).toLocaleDateString("en-IN") : "—"}
+                              </td>
+                              <td className="px-3 py-2.5 font-semibold text-foreground whitespace-nowrap">
+                                {lr.days ?? lr.totalDays ?? "—"} day(s)
                               </td>
                               <td className="px-3 py-2.5 text-muted-foreground max-w-[200px] break-words">
                                 {lr.reason || lr.comment || "—"}
@@ -1199,7 +1250,7 @@ const LeavePolicy = () => {
           </div>
           {historyModal && (
             <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-              <div className="bg-card text-card-foreground border border-border rounded-2xl shadow-xl max-w-lg w-full max-h-[85vh] overflow-hidden flex flex-col">
+              <div className="bg-card text-card-foreground border border-border rounded-2xl shadow-xl max-w-4xl w-full max-h-[85vh] overflow-hidden flex flex-col">
                 <div className="flex items-center justify-between p-4 border-b border-border bg-secondary/20">
                   <div>
                     <h3 className="font-bold text-base text-foreground">
@@ -1229,7 +1280,9 @@ const LeavePolicy = () => {
                           <tr className="border-b border-border bg-secondary/30 text-left text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                             <th className="px-3 py-2.5">S.No</th>
                             <th className="px-3 py-2.5">Request Create Date</th>
-                            <th className="px-3 py-2.5">Leave Days (When To)</th>
+                            <th className="px-3 py-2.5">From Date</th>
+                            <th className="px-3 py-2.5">To Date</th>
+                            <th className="px-3 py-2.5">Days</th>
                             <th className="px-3 py-2.5">Reason</th>
                             <th className="px-3 py-2.5">Status</th>
                           </tr>
@@ -1241,16 +1294,14 @@ const LeavePolicy = () => {
                               <td className="px-3 py-2.5 text-foreground whitespace-nowrap">
                                 {lr.createdAt ? new Date(lr.createdAt).toLocaleDateString("en-IN") : "—"}
                               </td>
-                              <td className="px-3 py-2.5 text-foreground">
-                                <div className="font-semibold">
-                                  {lr.startDate ? new Date(lr.startDate).toLocaleDateString("en-IN") : "—"}
-                                  {lr.endDate && lr.endDate !== lr.startDate
-                                    ? ` → ${new Date(lr.endDate).toLocaleDateString("en-IN")}`
-                                    : ""}
-                                </div>
-                                <div className="text-[11px] text-muted-foreground">
-                                  {lr.days ?? lr.totalDays ?? "—"} day(s)
-                                </div>
+                              <td className="px-3 py-2.5 font-semibold text-foreground whitespace-nowrap">
+                                {lr.startDate ? new Date(lr.startDate).toLocaleDateString("en-IN") : "—"}
+                              </td>
+                              <td className="px-3 py-2.5 font-semibold text-foreground whitespace-nowrap">
+                                {lr.endDate ? new Date(lr.endDate).toLocaleDateString("en-IN") : lr.startDate ? new Date(lr.startDate).toLocaleDateString("en-IN") : "—"}
+                              </td>
+                              <td className="px-3 py-2.5 font-semibold text-foreground whitespace-nowrap">
+                                {lr.days ?? lr.totalDays ?? "—"} day(s)
                               </td>
                               <td className="px-3 py-2.5 text-muted-foreground max-w-[200px] break-words">
                                 {lr.reason || lr.comment || "—"}
@@ -1475,7 +1526,7 @@ const LeavePolicy = () => {
           </div>
           {historyModal && (
             <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-              <div className="bg-card text-card-foreground border border-border rounded-2xl shadow-xl max-w-lg w-full max-h-[85vh] overflow-hidden flex flex-col">
+              <div className="bg-card text-card-foreground border border-border rounded-2xl shadow-xl max-w-4xl w-full max-h-[85vh] overflow-hidden flex flex-col">
                 <div className="flex items-center justify-between p-4 border-b border-border bg-secondary/20">
                   <div>
                     <h3 className="font-bold text-base text-foreground">
@@ -1505,7 +1556,9 @@ const LeavePolicy = () => {
                           <tr className="border-b border-border bg-secondary/30 text-left text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                             <th className="px-3 py-2.5">S.No</th>
                             <th className="px-3 py-2.5">Request Create Date</th>
-                            <th className="px-3 py-2.5">Leave Days (When To)</th>
+                            <th className="px-3 py-2.5">From Date</th>
+                            <th className="px-3 py-2.5">To Date</th>
+                            <th className="px-3 py-2.5">Days</th>
                             <th className="px-3 py-2.5">Reason</th>
                             <th className="px-3 py-2.5">Status</th>
                           </tr>
@@ -1517,16 +1570,14 @@ const LeavePolicy = () => {
                               <td className="px-3 py-2.5 text-foreground whitespace-nowrap">
                                 {lr.createdAt ? new Date(lr.createdAt).toLocaleDateString("en-IN") : "—"}
                               </td>
-                              <td className="px-3 py-2.5 text-foreground">
-                                <div className="font-semibold">
-                                  {lr.startDate ? new Date(lr.startDate).toLocaleDateString("en-IN") : "—"}
-                                  {lr.endDate && lr.endDate !== lr.startDate
-                                    ? ` → ${new Date(lr.endDate).toLocaleDateString("en-IN")}`
-                                    : ""}
-                                </div>
-                                <div className="text-[11px] text-muted-foreground">
-                                  {lr.days ?? lr.totalDays ?? "—"} day(s)
-                                </div>
+                              <td className="px-3 py-2.5 font-semibold text-foreground whitespace-nowrap">
+                                {lr.startDate ? new Date(lr.startDate).toLocaleDateString("en-IN") : "—"}
+                              </td>
+                              <td className="px-3 py-2.5 font-semibold text-foreground whitespace-nowrap">
+                                {lr.endDate ? new Date(lr.endDate).toLocaleDateString("en-IN") : lr.startDate ? new Date(lr.startDate).toLocaleDateString("en-IN") : "—"}
+                              </td>
+                              <td className="px-3 py-2.5 font-semibold text-foreground whitespace-nowrap">
+                                {lr.days ?? lr.totalDays ?? "—"} day(s)
                               </td>
                               <td className="px-3 py-2.5 text-muted-foreground max-w-[200px] break-words">
                                 {lr.reason || lr.comment || "—"}
@@ -1763,7 +1814,7 @@ const LeavePolicy = () => {
           </div>
           {historyModal && (
             <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-              <div className="bg-card text-card-foreground border border-border rounded-2xl shadow-xl max-w-lg w-full max-h-[85vh] overflow-hidden flex flex-col">
+              <div className="bg-card text-card-foreground border border-border rounded-2xl shadow-xl max-w-4xl w-full max-h-[85vh] overflow-hidden flex flex-col">
                 <div className="flex items-center justify-between p-4 border-b border-border bg-secondary/20">
                   <div>
                     <h3 className="font-bold text-base text-foreground">
@@ -1793,7 +1844,9 @@ const LeavePolicy = () => {
                           <tr className="border-b border-border bg-secondary/30 text-left text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                             <th className="px-3 py-2.5">S.No</th>
                             <th className="px-3 py-2.5">Request Create Date</th>
-                            <th className="px-3 py-2.5">Leave Days (When To)</th>
+                            <th className="px-3 py-2.5">From Date</th>
+                            <th className="px-3 py-2.5">To Date</th>
+                            <th className="px-3 py-2.5">Days</th>
                             <th className="px-3 py-2.5">Reason</th>
                             <th className="px-3 py-2.5">Status</th>
                           </tr>
@@ -1805,16 +1858,14 @@ const LeavePolicy = () => {
                               <td className="px-3 py-2.5 text-foreground whitespace-nowrap">
                                 {lr.createdAt ? new Date(lr.createdAt).toLocaleDateString("en-IN") : "—"}
                               </td>
-                              <td className="px-3 py-2.5 text-foreground">
-                                <div className="font-semibold">
-                                  {lr.startDate ? new Date(lr.startDate).toLocaleDateString("en-IN") : "—"}
-                                  {lr.endDate && lr.endDate !== lr.startDate
-                                    ? ` → ${new Date(lr.endDate).toLocaleDateString("en-IN")}`
-                                    : ""}
-                                </div>
-                                <div className="text-[11px] text-muted-foreground">
-                                  {lr.days ?? lr.totalDays ?? "—"} day(s)
-                                </div>
+                              <td className="px-3 py-2.5 font-semibold text-foreground whitespace-nowrap">
+                                {lr.startDate ? new Date(lr.startDate).toLocaleDateString("en-IN") : "—"}
+                              </td>
+                              <td className="px-3 py-2.5 font-semibold text-foreground whitespace-nowrap">
+                                {lr.endDate ? new Date(lr.endDate).toLocaleDateString("en-IN") : lr.startDate ? new Date(lr.startDate).toLocaleDateString("en-IN") : "—"}
+                              </td>
+                              <td className="px-3 py-2.5 font-semibold text-foreground whitespace-nowrap">
+                                {lr.days ?? lr.totalDays ?? "—"} day(s)
                               </td>
                               <td className="px-3 py-2.5 text-muted-foreground max-w-[200px] break-words">
                                 {lr.reason || lr.comment || "—"}
@@ -1877,6 +1928,125 @@ const LeavePolicy = () => {
                 </div>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Team Previous Leave Modal */}
+      {showTeamPrevLeaveModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-background shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+              <h3 className="font-display text-lg font-bold text-foreground">
+                Fill Team Previous Leave
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowTeamPrevLeaveModal(false)}
+                className="p-1.5 rounded-lg text-muted-foreground hover:bg-secondary"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleTeamPrevLeaveSubmit} className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                  Employee *
+                </label>
+                <select
+                  required
+                  value={teamPrevForm.employeeId}
+                  onChange={(e) => setTeamPrevForm((p) => ({ ...p, employeeId: e.target.value }))}
+                  className={inputClass}
+                >
+                  <option value="">Select employee...</option>
+                  {teamEmployees.map((emp) => (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.name} ({emp.employeeId})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                  Leave Type *
+                </label>
+                <select
+                  required
+                  value={teamPrevForm.leaveTypeId}
+                  onChange={(e) => setTeamPrevForm((p) => ({ ...p, leaveTypeId: e.target.value }))}
+                  className={inputClass}
+                >
+                  <option value="">Select leave type...</option>
+                  {leaveTypes.filter((lt) => lt.isActive).map((lt) => (
+                    <option key={lt.id} value={lt.id}>
+                      {lt.name} ({lt.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                    Start Date *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={teamPrevForm.startDate}
+                    onChange={(e) =>
+                      setTeamPrevForm((p) => ({
+                        ...p,
+                        startDate: e.target.value,
+                        endDate: !p.endDate || e.target.value > p.endDate ? e.target.value : p.endDate,
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                    End Date *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    min={teamPrevForm.startDate || undefined}
+                    value={teamPrevForm.endDate}
+                    onChange={(e) => setTeamPrevForm((p) => ({ ...p, endDate: e.target.value }))}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                  Reason
+                </label>
+                <textarea
+                  rows={2}
+                  value={teamPrevForm.reason}
+                  onChange={(e) => setTeamPrevForm((p) => ({ ...p, reason: e.target.value }))}
+                  placeholder="Reason for previous leave..."
+                  className={inputClass}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowTeamPrevLeaveModal(false)}
+                  className="px-4 py-2 rounded-lg border border-border text-sm font-medium hover:bg-secondary"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingTeamPrevLeave}
+                  className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 disabled:opacity-50"
+                >
+                  {submittingTeamPrevLeave ? "Saving..." : "Submit Leave"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

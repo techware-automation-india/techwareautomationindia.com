@@ -13,6 +13,9 @@ export default function OrderEmailSettings() {
   const [notifyShortageItem, setNotifyShortageItem] = useState(true);
   const [notifyOutOfStockItem, setNotifyOutOfStockItem] = useState(true);
   const [notifyViewInventoryOrder, setNotifyViewInventoryOrder] = useState(true);
+  const [outOfStockDay, setOutOfStockDay] = useState(5);
+  const [outOfStockTime, setOutOfStockTime] = useState("17:00");
+  const [shortageDigestTime, setShortageDigestTime] = useState("17:00");
 
   useEffect(() => {
     setLoading(true);
@@ -22,6 +25,9 @@ export default function OrderEmailSettings() {
         setNotifyShortageItem(res?.notifyShortageItem ?? true);
         setNotifyOutOfStockItem(res?.notifyOutOfStockItem ?? true);
         setNotifyViewInventoryOrder(res?.notifyViewInventoryOrder ?? true);
+        setOutOfStockDay(res?.outOfStockDay ?? 5);
+        setOutOfStockTime(res?.outOfStockTime || "17:00");
+        setShortageDigestTime(res?.shortageDigestTime || "17:00");
       })
       .catch((err) => {
         toast.error(err.message || "Failed to load email settings.");
@@ -71,9 +77,12 @@ export default function OrderEmailSettings() {
         notifyShortageItem,
         notifyOutOfStockItem,
         notifyViewInventoryOrder,
+        outOfStockDay: Number(outOfStockDay),
+        outOfStockTime,
+        shortageDigestTime,
       });
       setEmails(Array.isArray(res?.adminOrderEmails) ? res.adminOrderEmails : nextEmails);
-      toast.success("Admin order notification emails saved!");
+      toast.success("Admin order settings updated!");
     } catch (err) {
       toast.error(err.message || "Failed to save settings.");
     } finally {
@@ -96,7 +105,7 @@ export default function OrderEmailSettings() {
           <Mail className="h-6 w-6 text-primary" />
         </div>
         <div>
-          <h1 className="font-display text-2xl font-bold">Order Email Settings</h1>
+          <h1 className="font-display text-2xl font-bold">Admin Order Settings</h1>
           <p className="text-sm text-muted-foreground">
             Add Admin email addresses to receive View Inventory order requests with Approve/Reject links.
           </p>
@@ -205,6 +214,59 @@ export default function OrderEmailSettings() {
               />
             </label>
           ))}
+          {/* Weekly Out-of-Stock Schedule */}
+          <div className="p-3.5 rounded-xl border border-border/60 bg-secondary/10 space-y-3">
+            <div className="text-sm font-medium text-foreground">
+              Weekly Out-of-Stock Email Schedule
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                  Select Day
+                </label>
+                <select
+                  value={outOfStockDay}
+                  onChange={(e) => setOutOfStockDay(Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background text-sm text-foreground"
+                >
+                  <option value={0}>Sunday</option>
+                  <option value={1}>Monday</option>
+                  <option value={2}>Tuesday</option>
+                  <option value={3}>Wednesday</option>
+                  <option value={4}>Thursday</option>
+                  <option value={5}>Friday</option>
+                  <option value={6}>Saturday</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-muted-foreground mb-1">
+                  Select Time
+                </label>
+                <input
+                  type="time"
+                  value={outOfStockTime}
+                  onChange={(e) => setOutOfStockTime(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background text-sm text-foreground"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Daily Normal Shortage Digest Time */}
+          <div className="p-3.5 rounded-xl border border-border/60 bg-secondary/10 space-y-2">
+            <div className="text-sm font-medium text-foreground">
+              Daily Normal Shortage Digest Time
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Combines all Normal-urgency shortage/out-of-stock requests and sends one daily email with PDF.
+            </p>
+            <input
+              type="time"
+              value={shortageDigestTime}
+              onChange={(e) => setShortageDigestTime(e.target.value)}
+              className="w-full sm:w-56 px-3 py-2 rounded-xl border border-border bg-background text-sm text-foreground"
+            />
+          </div>
         </div>
 
         <div className="flex justify-end pt-2 border-t border-border">

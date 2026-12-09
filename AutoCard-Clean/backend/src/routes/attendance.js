@@ -2804,7 +2804,7 @@ router.post("/checkout", requireAuth, checkRolePermission(["mark-attendance", "a
 
       const workedHours = calculateWorkedHours(record.checkIn, adminCheckOutDate);
       const isHolOrSun = await isHolidayOrSundayDate(today);
-      const shiftHours = await getEmployeeShiftHours(employee.id);
+      const shiftHours = await getEmployeeShiftHours(record.employeeId);
       const overtimeHours = calculateOvertimeHours(workedHours, isHolOrSun, shiftHours);
 
       // ------------------------------------------------------
@@ -4253,7 +4253,7 @@ router.post(
 
       const workedHours = calculateWorkedHours(record.checkIn, record.checkOut);
       const isHolOrSun = await isHolidayOrSundayDate(record.date);
-      const shiftHours = await getEmployeeShiftHours(employee.id);
+      const shiftHours = await getEmployeeShiftHours(record.employeeId);
       const overtimeHours = calculateOvertimeHours(workedHours, isHolOrSun, shiftHours);
 
       const reviewer = req.user?.id

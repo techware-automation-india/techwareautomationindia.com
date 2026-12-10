@@ -37,9 +37,10 @@ const Login = () => {
   
   // Load saved credentials from localStorage
   const savedEmail = localStorage.getItem(`${role}_email`) || "";
+  const savedPassword = localStorage.getItem(`${role}_password`) || "";
   const savedRememberMe = localStorage.getItem(`${role}_remember`) === "true";
   
-  const [formData, setFormData] = useState({ email: savedEmail, password: "" });
+  const [formData, setFormData] = useState({ email: savedEmail, password: savedRememberMe ? savedPassword : "" });
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(savedRememberMe);
   const [submitting, setSubmitting] = useState(false);
@@ -82,9 +83,11 @@ const Login = () => {
       // Save or clear "Remember me" data
       if (rememberMe) {
         localStorage.setItem(`${role}_email`, formData.email);
+        localStorage.setItem(`${role}_password`, formData.password);
         localStorage.setItem(`${role}_remember`, "true");
       } else {
         localStorage.removeItem(`${role}_email`);
+        localStorage.removeItem(`${role}_password`);
         localStorage.removeItem(`${role}_remember`);
       }
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Bell, Inbox } from "lucide-react";
+import { toast } from "sonner";
 import { apiGet } from "../../lib/api.js";
 import { adminModules } from "../modules.js";
 
@@ -38,6 +39,14 @@ const Overview = () => {
         ];
         setPendingRequests(requests);
         setPendingCount(requests.length);
+        if (requests.length > 0) {
+          setTimeout(() => {
+            toast.info(`${requests.length} pending request${requests.length > 1 ? "s" : ""} waiting for approval`, {
+              id: "admin-pending-requests",
+              duration: 2000,
+            });
+          }, 1500);
+        }
       } catch {
         setPendingRequests([]);
         setPendingCount(0);
@@ -61,15 +70,17 @@ const Overview = () => {
         <div className="relative">
           <button
             type="button"
-            onClick={() => navigate("/admin/approvals")}
-            className={`relative rounded-lg border p-3 transition-colors hover:bg-secondary ${
-              "border-border text-foreground hover:bg-secondary"
-            }`}
+            onClick={() => setShowNotifications((prev) => !prev)}
+            className="relative rounded-lg border border-border p-3 text-foreground transition-colors hover:bg-secondary"
             aria-label={`Notifications${pendingCount ? `, ${pendingCount} pending` : ""}`}
             title="Notifications"
           >
             <Bell className="h-6 w-6" />
-            
+            {pendingCount > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-rose-600 text-white text-[11px] font-bold flex items-center justify-center shadow-sm">
+                {pendingCount > 99 ? "99+" : pendingCount}
+              </span>
+            )}
           </button>
           {showNotifications && (
             <div className="absolute right-0 top-full z-20 mt-3 w-72 rounded-xl border border-border bg-background p-4 shadow-lg">

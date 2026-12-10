@@ -169,6 +169,7 @@ const AppRoutes = () => {
           <Route path="customer-logs" element={<CustomerLogs />} />
           <Route path="customer-reports" element={<CustomerReports />} /> */}
           <Route path="business-operations" element={<BusinessOperationsHub />} />
+          {/* <Route path="settings" element={<AdminSettings />} /> */}
           <Route path="sales-product" element={<SalesProduct />} />
           <Route path="settings" element={<OrderEmailSettings />} />
           <Route path="requests" element={<RequestsHome />} />

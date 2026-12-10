@@ -9,7 +9,11 @@ import { saveAuth } from "../lib/auth.js";
 
 const UniversalLogin = () => {
   const navigate = useNavigate();
-  const [formData, setFormData] = useState({ email: "", password: "" });
+  const savedEmail = localStorage.getItem("universal_email") || "";
+  const savedPassword = localStorage.getItem("universal_password") || "";
+  const savedRememberMe = localStorage.getItem("universal_remember") === "true";
+  const [formData, setFormData] = useState({ email: savedEmail, password: savedRememberMe ? savedPassword : "" });
+  const [rememberMe, setRememberMe] = useState(savedRememberMe);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -24,6 +28,17 @@ const UniversalLogin = () => {
         email: formData.email,
         password: formData.password,
       });
+
+      // Save or clear "Remember me" data
+      if (rememberMe) {
+        localStorage.setItem("universal_email", formData.email);
+        localStorage.setItem("universal_password", formData.password);
+        localStorage.setItem("universal_remember", "true");
+      } else {
+        localStorage.removeItem("universal_email");
+        localStorage.removeItem("universal_password");
+        localStorage.removeItem("universal_remember");
+      }
 
       // Persist the authenticated session
       saveAuth(data.token, data.user);
@@ -122,7 +137,12 @@ const UniversalLogin = () => {
             {/* Remember & Forgot */}
             <div className="flex items-center justify-between text-sm">
               <label className="flex items-center gap-2 text-muted-foreground cursor-pointer">
-                <input type="checkbox" className="rounded border-border" />
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="rounded border-border"
+                />
                 Remember me
               </label>
               <a href="#" className="text-primary hover:underline">

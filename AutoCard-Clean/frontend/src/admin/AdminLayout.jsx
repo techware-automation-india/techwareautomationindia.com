@@ -180,13 +180,13 @@ const AdminLayout = () => {
                   localStorage.setItem("admin_seen_notif_count", String(adminPendingCount));
                 }}
                 className="relative p-2 rounded-lg hover:bg-secondary transition-colors text-muted-foreground hover:text-foreground"
-                aria-label={`Notifications${unreadNotifCount ? `, ${unreadNotifCount} unread` : ""}`}
+                aria-label={`Notifications${adminPendingCount ? `, ${adminPendingCount} pending` : ""}`}
                 title="Approvals"
               >
                 <Bell className="h-5 w-5" />
-                {unreadNotifCount > 0 && (
+                {adminPendingCount > 0 && (
                   <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center shadow-sm">
-                    {unreadNotifCount > 99 ? "99+" : unreadNotifCount}
+                    {adminPendingCount > 99 ? "99+" : adminPendingCount}
                   </span>
                 )}
               </button>
@@ -213,7 +213,7 @@ const AdminLayout = () => {
                           key={item.id}
                           onClick={() => {
                             setNotifOpen(false);
-                            navigate("/admin/approvals");
+                            navigate(`/admin/approvals?requestId=${encodeURIComponent(item.id)}`);
                           }}
                           className="w-full text-left px-4 py-3 flex items-start gap-3 hover:bg-secondary/60 transition-colors"
                         >

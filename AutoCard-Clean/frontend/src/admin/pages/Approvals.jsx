@@ -1448,7 +1448,8 @@ const Approvals = () => {
   const [searchParams] = useSearchParams();
   const authUser = getAuthUser();
   const isAdmin = authUser?.role === "ADMIN";
-  const { pollTick } = usePoll();
+  const { pollTick, refreshPoll } = usePoll();
+  const targetRequestId = searchParams.get("requestId") || "";
   const [approvals, setApprovals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [actingId, setActingId] = useState(null);
@@ -1570,6 +1571,7 @@ const Approvals = () => {
       await apiPost(`/requests/${holdModal.approval.id}/hold`, {
         note: holdReason.trim() || "Product currently out of stock / unavailable.",
       });
+      refreshPoll();
       toast.success("Request placed on HOLD (Product Out of Stock).");
       setHoldModal(null);
       setHoldReason("Product currently out of stock / unavailable.");
@@ -1592,6 +1594,7 @@ const Approvals = () => {
         condition: isOk ? "OK - Good Condition" : "NOT OK - Defective / Damaged",
         remarks: qualityRemarks.trim() || (isOk ? "Quality Tested OK by Admin. Restocked to store." : "Quality Tested NOT OK by Admin. Defective item."),
       });
+      refreshPoll();
       toast.success(isOk ? "Quality Tested: OK! Item approved and restocked." : "Quality Tested: NOT OK! Defective return recorded.");
       setQualityModal(null);
       setQualityCondition("OK");
@@ -1610,6 +1613,7 @@ const Approvals = () => {
     try {
       const cleanId = String(approval.id).replace(/^request-/, "");
       await apiPost(`/requests/${cleanId}/found`, {});
+      refreshPoll();
       toast.success("Found Item! Product return confirmed and restocked into inventory.");
       await loadApprovals();
     } catch (err) {
@@ -2192,6 +2196,7 @@ const Approvals = () => {
         throw error;
       }
 
+      refreshPoll();
       toast.success(
         requestIds.length > 1
           ? `Combined request ${decision === "approve" ? "approved" : "rejected"}.`
@@ -2224,6 +2229,19 @@ const Approvals = () => {
     permissions?.["inventory-approval"] === true
   );
   const isLimitedBySubPermissions = Boolean(!isAdmin && (canViewAttendanceSub || canViewForgotPunchSub || canViewLeaveSub || canViewToolsSub));
+
+  useEffect(() => {
+    if (!targetRequestId || loading) return;
+    const timer = setTimeout(() => {
+      const el = document.querySelector(`[data-request-id="${CSS.escape(targetRequestId)}"]`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.classList.add("ring-2", "ring-primary");
+        setTimeout(() => el.classList.remove("ring-2", "ring-primary"), 2500);
+      }
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [targetRequestId, loading, filteredApprovals.length]);
 
   return (
     <div className="space-y-8">
@@ -2491,6 +2509,13 @@ const Approvals = () => {
                 return (
                   <div
                     key={actionId}
+                    data-request-id={
+                      approval.source === "LEAVE"
+                        ? `leave-${approval.id}`
+                        : approval.source === "ATTENDANCE"
+                          ? `attendance-${approval.id}`
+                          : String(approval.id)
+                    }
                     className="group relative overflow-hidden rounded-2xl border border-border bg-gradient-to-br from-background to-secondary/10 shadow-sm transition hover:shadow-md hover:border-primary/20"
                   >
                     {/* Status Indicator Bar */}

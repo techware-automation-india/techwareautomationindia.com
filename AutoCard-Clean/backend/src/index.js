@@ -371,7 +371,7 @@ if (process.env.VERCEL !== "1") {
 
     // Auto-clean stale approved uncollected inventory requests every 30 minutes
     try {
-      startDailyShortageEmailScheduler();
+      // startDailyShortageEmailScheduler();
       startAcademicYearScheduler();
       expireStaleApprovedRequests();
       setInterval(() => {

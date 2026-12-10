@@ -16,7 +16,8 @@
  *   Then put pollTick in a useEffect dependency array to auto-refresh.
  */
 
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { apiGet, getToken } from "./api.js";
 import { getAuthUser } from "./auth.js";
 
@@ -27,6 +28,8 @@ const PollContext = createContext({
   adminPendingCount: 0,
   adminPendingItems: [],
   empNotifications: [],
+  refreshPoll: () => {},
+  markEmpNotificationsSeen: () => {},
 });
 
 export const usePoll = () => useContext(PollContext);
@@ -38,6 +41,27 @@ export const PollProvider = ({ children }) => {
   const [empNotifications, setEmpNotifications] = useState([]);
   const mountedRef = useRef(true);
   const tickRef = useRef(0);
+  const lastAdminPendingRef = useRef(null);
+  const pollFnRef = useRef(null);
+
+  const markEmpNotificationsSeen = useCallback((ids) => {
+    setEmpNotifications((prev) => {
+      try {
+        const seen = JSON.parse(localStorage.getItem("emp_seen_notifications") || "[]");
+        const toAdd = Array.isArray(ids) ? ids : prev.map((n) => n.id);
+        if (toAdd.length === 0) return prev;
+        const merged = [...new Set([...seen, ...toAdd])].slice(-100);
+        localStorage.setItem("emp_seen_notifications", JSON.stringify(merged));
+        return prev.filter((n) => !merged.includes(n.id));
+      } catch {
+        return prev;
+      }
+    });
+  }, []);
+
+  const refreshPoll = useCallback(() => {
+    if (pollFnRef.current) pollFnRef.current();
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -86,6 +110,18 @@ export const PollProvider = ({ children }) => {
           if (mountedRef.current) {
             setAdminPendingCount(items.length);
             setAdminPendingItems(items);
+            if (lastAdminPendingRef.current !== null && items.length > lastAdminPendingRef.current) {
+              const newCount = items.length - lastAdminPendingRef.current;
+              const latest = items[0];
+              const empName = latest?.employee?.fullName || "Employee";
+              const reqType = latest?.subject || latest?.type || "Request";
+              const msg =
+                newCount === 1
+                  ? `New ${reqType} from ${empName}`
+                  : `New ${reqType} from ${empName} (+${newCount - 1} more)`;
+              toast.info(msg, { duration: 2000 });
+            }
+            lastAdminPendingRef.current = items.length;
           }
         } else if (user.role === "EMPLOYEE") {
           // ── Employee: collect approved/rejected notifications ──
@@ -132,6 +168,22 @@ export const PollProvider = ({ children }) => {
               : []),
           ];
 
+          const seenIds = (() => {
+            try {
+              return JSON.parse(localStorage.getItem("emp_seen_notifications") || "[]");
+            } catch {
+              return [];
+            }
+          })();
+
+          const toastedIds = (() => {
+            try {
+              return JSON.parse(localStorage.getItem("emp_toasted_approvals") || "[]");
+            } catch {
+              return [];
+            }
+          })();
+
           const filtered = all
             .filter((r) => 
               r.type === "ROSTER" || 
@@ -140,7 +192,34 @@ export const PollProvider = ({ children }) => {
             )
             .filter((r) => r.createdAt)
             .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-            .slice(0, 5);
+            .filter((r) => !seenIds.includes(r.id))
+            .slice(0, 10);
+
+          const newlyNotified = filtered.filter(
+            (r) =>
+              (r.status === "APPROVED" || (r.reviewNote && r.reviewNote.includes("[ON_HOLD]"))) &&
+              !toastedIds.includes(r.id)
+          );
+          if (newlyNotified.length > 0) {
+            const newToasted = [...toastedIds];
+            newlyNotified.slice(0, 3).forEach((r) => {
+              const reqName = r.subject || "request";
+              if (r.reviewNote && r.reviewNote.includes("[ON_HOLD]")) {
+                toast.warning(`Your (${reqName}) request is on Hold`, {
+                  duration: 2000,
+                });
+              } else {
+                const approverName = r.reviewedBy?.fullName || "Admin";
+                toast.success(`Your (${reqName}) request approved by ${approverName}`, {
+                  duration: 2000,
+                });
+              }
+              newToasted.push(r.id);
+            });
+            try {
+              localStorage.setItem("emp_toasted_approvals", JSON.stringify(newToasted.slice(-100)));
+            } catch {}
+          }
 
           if (mountedRef.current) {
             setEmpNotifications(filtered);
@@ -157,6 +236,7 @@ export const PollProvider = ({ children }) => {
       }
     };
 
+    pollFnRef.current = poll;
     // Initial poll immediately
     poll();
 
@@ -169,7 +249,7 @@ export const PollProvider = ({ children }) => {
   }, []);
 
   return (
-    <PollContext.Provider value={{ pollTick, adminPendingCount, adminPendingItems, empNotifications }}>
+    <PollContext.Provider value={{ pollTick, adminPendingCount, adminPendingItems, empNotifications, refreshPoll, markEmpNotificationsSeen }}>
       {children}
     </PollContext.Provider>
   );

@@ -286,14 +286,7 @@ const EmployeeLayout = () => {
             <div className="relative" ref={notifDropdownRef}>
               <button
                 type="button"
-                onClick={() => {
-                  setNotifOpen(false);
-                  if (hasApprovalsAccess && adminPendingCount > 0) {
-                    navigate("/admin/approvals");
-                  } else {
-                    navigate("/employee/requests/track");
-                  }
-                }}
+                onClick={() => setNotifOpen((prev) => !prev)}
                 className="relative p-2 rounded-lg hover:bg-secondary transition-colors text-muted-foreground hover:text-foreground"
                 aria-label={`Notifications${totalBellCount ? `, ${totalBellCount} new` : ""}`}
                 title={hasApprovalsAccess && adminPendingCount > 0 ? "Pending Approvals" : "Track My Requests"}

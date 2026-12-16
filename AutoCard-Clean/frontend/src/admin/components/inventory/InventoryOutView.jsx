@@ -136,6 +136,16 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
   const [selectedReturnEmp, setSelectedReturnEmp] = useState("");
   const [selectedReturnIssueId, setSelectedReturnIssueId] = useState("");
   const [returnSelections, setReturnSelections] = useState({});
+  const [allEmployees, setAllEmployees] = useState([]);
+
+  useEffect(() => {
+    apiGet("/employees")
+      .then((res) => {
+        const list = Array.isArray(res?.employees) ? res.employees : Array.isArray(res) ? res : [];
+        setAllEmployees(list);
+      })
+      .catch(() => {});
+  }, []);
 
   const returnEmpNames = useMemo(() => {
     const names = new Set();
@@ -1766,8 +1776,9 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                     className="w-full px-3 py-2 bg-background border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/20"
                   />
                   <datalist id="issued-to-emp-list">
-                    {(propAssignedUsers || []).map((u) => {
-                      const label = u.fullName || u.name || u.email || u.employeeCode || "";
+                    {(allEmployees.length > 0 ? allEmployees : propAssignedUsers || []).map((u) => {
+                      const label =
+                        u.user?.fullName || u.fullName || u.name || u.employeeCode || u.email || "";
                       return label ? <option key={u.id || label} value={label} /> : null;
                     })}
                   </datalist>

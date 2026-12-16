@@ -3,8 +3,9 @@ import { createPortal } from "react-dom";
 import {
   X, Package, Tag, Layers, MapPin, IndianRupee, ShieldAlert,
   Calendar, Clock, ZoomIn, ZoomOut, RotateCw, User, ExternalLink,
-  Edit3, Boxes, ArrowRightLeft, Eye, CheckCircle2, ChevronRight
+  Edit3, Boxes, ArrowRightLeft, Eye, CheckCircle2, ChevronRight, History, Loader2
 } from "lucide-react";
+import { apiGet } from "../../../lib/api.js";
 
 export const resolveImageUrl = (url) => {
   if (!url) return "";
@@ -52,6 +53,24 @@ export default function ProductQuickViewModal({
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [lightboxZoom, setLightboxZoom] = useState(1);
   const [lightboxRotation, setLightboxRotation] = useState(0);
+  const [showHistory, setShowHistory] = useState(false);
+  const [historyRows, setHistoryRows] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  const handleOpenHistory = async () => {
+    if (!item?.id) return;
+    setShowHistory(true);
+    setHistoryRows([]);
+    setHistoryLoading(true);
+    try {
+      const res = await apiGet(`/inventory/items/${item.id}/history`);
+      setHistoryRows(Array.isArray(res?.history) ? res.history : []);
+    } catch {
+      setHistoryRows([]);
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
 
   if (!isOpen || !item) return null;
 
@@ -228,6 +247,15 @@ export default function ProductQuickViewModal({
                   </button>
                 </div>
               )}
+
+              <button
+                type="button"
+                onClick={handleOpenHistory}
+                className="mt-2 w-full py-1.5 px-3 rounded-xl bg-violet-500/10 hover:bg-violet-500/20 text-violet-700 dark:text-violet-300 border border-violet-500/25 text-xs font-semibold flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer"
+              >
+                <History className="h-3.5 w-3.5" />
+                <span>View History</span>
+              </button>
             </div>
 
             {/* Identification & Meta Details (Col 7) */}
@@ -392,6 +420,101 @@ export default function ProductQuickViewModal({
           </button>
         </div>
       </div>
+
+      {showHistory && (
+        <div
+          onClick={() => setShowHistory(false)}
+          className="fixed inset-0 z-[100000] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-3xl rounded-2xl border border-border bg-background shadow-2xl overflow-hidden"
+          >
+            <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-border bg-secondary/20">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
+                  <History className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="font-display text-base font-bold text-foreground">
+                    Item Stock History — {item.name}
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    Current Stock: {item.quantity ?? 0} {item.unit || "Nos"}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowHistory(false)}
+                className="rounded-lg p-2 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="p-5 max-h-[65vh] overflow-y-auto">
+              {historyLoading ? (
+                <div className="flex items-center justify-center py-10 text-sm text-muted-foreground gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                  Loading stock history...
+                </div>
+              ) : historyRows.length === 0 ? (
+                <div className="text-center py-10 text-sm text-muted-foreground">
+                  No stock history recorded yet for this item.
+                </div>
+              ) : (
+                <div className="overflow-auto max-h-[340px] rounded-xl border border-border">
+                  <table className="w-full text-sm">
+                    <thead className="sticky top-0 z-10 bg-secondary/95 text-[11px] uppercase tracking-wider text-muted-foreground border-b border-border">
+                      <tr>
+                        <th className="px-4 py-3 text-left font-semibold w-14">S.No</th>
+                        <th className="px-4 py-3 text-left font-semibold">Date (Item In Date)</th>
+                        <th className="px-4 py-3 text-right font-semibold">Previous Stock</th>
+                        <th className="px-4 py-3 text-right font-semibold">New Stock</th>
+                        <th className="px-4 py-3 text-right font-semibold">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/70">
+                      {historyRows.map((row, idx) => (
+                        <tr key={row.id || idx} className="even:bg-secondary/15 hover:bg-primary/5">
+                          <td className="px-4 py-3 text-muted-foreground tabular-nums">{idx + 1}</td>
+                          <td className="px-4 py-3 text-foreground whitespace-nowrap">
+                            {new Date(row.createdAt).toLocaleString("en-IN", {
+                              day: "2-digit",
+                              month: "short",
+                              year: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                              timeZone: "Asia/Kolkata",
+                            })}
+                          </td>
+                          <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">
+                            {row.previousStock} {item.unit || "Nos"}
+                          </td>
+                          <td className="px-4 py-3 text-right tabular-nums">
+                            <span
+                              className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold ${
+                                row.action === "IN"
+                                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                                  : "bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                              }`}
+                            >
+                              {row.action === "IN" ? `+${row.newStock}` : `-${row.newStock}`} {item.unit || "Nos"}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-right tabular-nums font-bold text-foreground">
+                            {row.totalStock} {item.unit || "Nos"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Full Screen Lightbox Modal when clicking "View Image" */}
       {isLightboxOpen && (

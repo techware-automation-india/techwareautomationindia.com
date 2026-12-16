@@ -81,14 +81,31 @@ export const PollProvider = ({ children }) => {
 
         if (hasApprovalsAccess) {
           // ── Admin or Employee with Approvals access: count pending requests across all types ──
-          const [requestData, leaveData, attendanceData] = await Promise.allSettled([
+          const [requestData, approvedRequestData, leaveData, attendanceData] = await Promise.allSettled([
             apiGet("/requests?status=PENDING"),
+            apiGet("/requests?status=APPROVED"),
             apiGet("/leave/admin/all?status=PENDING"),
             apiGet("/attendance/pending-approvals"),
           ]);
 
+          const notFoundItems =
+            approvedRequestData.status === "fulfilled"
+              ? (approvedRequestData.value?.requests || [])
+                  .filter(
+                    (r) =>
+                      r.reviewNote?.includes("[ITEM_NOT_FOUND]") &&
+                      !r.reviewNote?.includes("[ITEM_FOUND]") &&
+                      !r.reviewNote?.includes("[RESTOCKED_AVAILABLE]")
+                  )
+                  .map((r) => ({
+                    ...r,
+                    subject: `[Item Not Found] ${r.subject || "Request"}`,
+                  }))
+              : [];
+
           const items = [
             ...(requestData.status === "fulfilled" ? requestData.value?.requests || [] : []),
+            ...notFoundItems,
             ...(leaveData.status === "fulfilled"
               ? (leaveData.value?.requests || []).map((r) => ({
                   id: `leave-${r.id}`,
@@ -123,7 +140,8 @@ export const PollProvider = ({ children }) => {
             }
             lastAdminPendingRef.current = items.length;
           }
-        } else if (user.role === "EMPLOYEE") {
+        }
+        if (user.role === "EMPLOYEE") {
           // ── Employee: collect approved/rejected notifications ──
           const [requestData, leaveData, attendanceData] = await Promise.allSettled([
             apiGet("/requests/my"),

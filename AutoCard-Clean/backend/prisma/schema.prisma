@@ -813,11 +813,28 @@ model InventoryItem {
   updatedById    String?
   updatedByName  String?
   issues         InventoryIssue[]
+  stockHistory   InventoryStockHistory[]
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @default(now()) @updatedAt
 
   @@index([categoryId])
   @@map("inventory_items")
+}
+
+model InventoryStockHistory {
+  id            String        @id @default(uuid())
+  itemId        String
+  item          InventoryItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  previousStock Int
+  newStock      Int
+  totalStock    Int
+  action        String        @default("IN")
+  note          String?
+  performedBy   String?
+  createdAt     DateTime      @default(now())
+
+  @@index([itemId])
+  @@map("inventory_stock_history")
 }
 
 model DeletedInventoryItem {

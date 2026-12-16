@@ -157,19 +157,22 @@ const AdminLayout = () => {
 
       {/* Main content */}
       <div className="flex-1 min-w-0 max-w-full overflow-x-hidden lg:ml-64 lg:max-w-[calc(100vw-16rem)] flex flex-col min-h-screen">
-        <header className="fixed top-0 left-0 right-0 lg:left-64 h-16 bg-background border-b border-border flex items-center justify-between px-4 lg:px-8 z-30">
+        <header className="fixed top-0 left-0 right-0 lg:left-64 h-16 bg-background/95 backdrop-blur-md border-b border-border/80 shadow-xs flex items-center justify-between px-4 lg:px-8 z-30">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden text-foreground"
+              className="lg:hidden p-2 rounded-lg hover:bg-secondary text-foreground transition-colors"
               aria-label="Open menu"
             >
-              <Menu className="h-6 w-6" />
+              <Menu className="h-5 w-5" />
             </button>
-           
+            <div className="hidden sm:flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20">
+              <span className="h-2 w-2 rounded-full bg-primary animate-pulse" />
+              <span className="text-xs font-semibold text-primary tracking-wide">Admin Portal</span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             {/* 🔔 Live Notification Bell */}
             <div className="relative" ref={notifDropdownRef}>
               <button
@@ -179,7 +182,7 @@ const AdminLayout = () => {
                   setSeenNotifCount(adminPendingCount);
                   localStorage.setItem("admin_seen_notif_count", String(adminPendingCount));
                 }}
-                className="relative p-2 rounded-lg hover:bg-secondary transition-colors text-muted-foreground hover:text-foreground"
+                className="relative h-9 w-9 rounded-xl border border-border/70 bg-secondary/40 hover:bg-secondary flex items-center justify-center transition-colors text-muted-foreground hover:text-foreground"
                 aria-label={`Notifications${adminPendingCount ? `, ${adminPendingCount} pending` : ""}`}
                 title="Approvals"
               >
@@ -293,14 +296,14 @@ const AdminLayout = () => {
                     </div>
                   </div>
 
-                  <Link
+                  {/* <Link
                     to="/admin/settings"
                     onClick={() => setProfileOpen(false)}
                     className="w-full flex items-center gap-3 px-4 py-3 text-sm text-foreground hover:bg-secondary transition-colors border-t border-border"
                   >
                     <Settings className="h-4 w-4 text-muted-foreground" />
                     Settings
-                  </Link>
+                  </Link> */}
 
                   {/* Logout */}
                   <button

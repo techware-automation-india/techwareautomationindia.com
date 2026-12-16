@@ -2058,6 +2058,18 @@ const Approvals = () => {
   ].sort();
 
   const filteredApprovals = useMemo(() => {
+    if (targetRequestId) {
+      const exact = approvals.filter((approval) => {
+        const prefixedId =
+          approval.source === "LEAVE"
+            ? `leave-${approval.id}`
+            : approval.source === "ATTENDANCE"
+              ? `attendance-${approval.id}`
+              : String(approval.id);
+        return prefixedId === targetRequestId || String(approval.id) === targetRequestId;
+      });
+      if (exact.length > 0) return exact;
+    }
     return approvals.filter((approval) => {
       const createdAt = new Date(approval.createdAt || 0);
       const matchesStatus =
@@ -2117,7 +2129,7 @@ const Approvals = () => {
       
       return matchesStatus && matchesYear && matchesMonth && matchesEmployee && matchesType && matchesPermission;
     });
-  }, [approvals, statusFilter, yearFilter, monthFilter, employeeFilter, categoryFilter, urlTypeFilter, loadingPermissions, permissions]);
+  }, [approvals, statusFilter, yearFilter, monthFilter, employeeFilter, categoryFilter, urlTypeFilter, loadingPermissions, permissions, targetRequestId]);
 
   // Helper to determine whether the user can approve or reject a specific approval item
   const getApprovalPermissions = (approval) => {

@@ -1536,7 +1536,6 @@ const Attendance = () => {
           {
             key: "PRESENT",
             label: "Present",
-            description: `${fmtMinutesToHM(presentTotals.workedMinutes)} worked`,
             subColor: "text-emerald-600 dark:text-emerald-400 font-semibold",
             Icon: CheckCircle2,
             bg: "bg-emerald-100 dark:bg-emerald-950/40",
@@ -1546,7 +1545,6 @@ const Attendance = () => {
           {
             key: "SHORT_DAY",
             label: "Short Day",
-            description: `${fmtMinutesToHM(shortDayTotals.workedMinutes)} worked`,
             subColor: "text-amber-600 dark:text-amber-400 font-semibold",
             Icon: AlertCircle,
             bg: "bg-amber-100 dark:bg-amber-950/40",

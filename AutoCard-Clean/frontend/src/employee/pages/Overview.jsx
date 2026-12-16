@@ -487,7 +487,7 @@ const Overview = () => {
             NOTIFICATION BUTTON
         =================================================== */}
 
-        <div className="relative">
+        <div className="relative hidden">
           <button
             type="button"
             onClick={() => setShowNotifications((visible) => !visible)}
@@ -500,8 +500,11 @@ const Overview = () => {
             title="Notifications"
           >
             <Bell className="h-6 w-6" />
-
-            
+            {requestNotifications.length > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-rose-600 text-white text-[11px] font-bold flex items-center justify-center shadow-sm">
+                {requestNotifications.length > 99 ? "99+" : requestNotifications.length}
+              </span>
+            )}
           </button>
 
           {/* =================================================

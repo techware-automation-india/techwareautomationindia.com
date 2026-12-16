@@ -861,6 +861,51 @@ router.get("/items", requireAuth, async (req, res) => {
   }
 });
 
+const recordStockHistory = async ({ itemId, previousStock, newStock, totalStock, action = "IN", note = null, performedBy = "Admin" }) => {
+  try {
+    if (prisma.inventoryStockHistory) {
+      await prisma.inventoryStockHistory.create({
+        data: { itemId, previousStock, newStock, totalStock, action, note, performedBy },
+      });
+    } else {
+      await prisma.$executeRaw`INSERT INTO inventory_stock_history (id, itemId, previousStock, newStock, totalStock, action, note, performedBy, createdAt) VALUES (UUID(), ${itemId}, ${previousStock}, ${newStock}, ${totalStock}, ${action}, ${note}, ${performedBy}, NOW())`;
+    }
+  } catch (err) {
+    console.warn("[recordStockHistory] warning:", err.message);
+  }
+};
+
+// GET /inventory/items/:id/history — Get stock history for an item
+router.get("/items/:id/history", requireAuth, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const item = await prisma.inventoryItem.findUnique({
+      where: { id },
+      select: { id: true, name: true, sku: true, unit: true, quantity: true, createdAt: true },
+    });
+    if (!item) {
+      return res.status(404).json({ message: "Item not found" });
+    }
+    let history = [];
+    try {
+      if (prisma.inventoryStockHistory) {
+        history = await prisma.inventoryStockHistory.findMany({
+          where: { itemId: id },
+          orderBy: { createdAt: "asc" },
+        });
+      } else {
+        history = await prisma.$queryRaw`SELECT * FROM inventory_stock_history WHERE itemId = ${id} ORDER BY createdAt ASC`;
+      }
+    } catch (histErr) {
+      console.warn("[GET /items/:id/history] fallback:", histErr.message);
+    }
+    return res.json({ item, history });
+  } catch (err) {
+    console.error("[GET /items/:id/history] Error:", err);
+    return res.status(500).json({ message: "Failed to fetch item history." });
+  }
+});
+
 // POST /inventory/items — Create item with specs and photo
 router.post("/items", requireAuth, checkRoleActionPermission("inventory-in", "create"), async (req, res) => {
   try {
@@ -972,6 +1017,16 @@ router.post("/items", requireAuth, checkRoleActionPermission("inventory-in", "cr
         createdById: authorId,
       },
       include: { categoryRef: true },
+    });
+
+    await recordStockHistory({
+      itemId: item.id,
+      previousStock: 0,
+      newStock: Number(item.quantity) || 0,
+      totalStock: Number(item.quantity) || 0,
+      action: "IN",
+      note: "Initial stock",
+      performedBy: item.createdByName || "Admin",
     });
 
     if (item && item.quantity > 0) {
@@ -1111,6 +1166,21 @@ router.put("/items/:id", requireAuth, checkRoleActionPermission("inventory-in", 
       },
       include: { categoryRef: true },
     });
+
+    if (quantity !== undefined && Number(quantity) !== Number(existing.quantity)) {
+      const prevQty = Number(existing.quantity) || 0;
+      const nextQty = Number(item.quantity) || 0;
+      const diff = nextQty - prevQty;
+      await recordStockHistory({
+        itemId: item.id,
+        previousStock: prevQty,
+        newStock: diff >= 0 ? diff : nextQty,
+        totalStock: nextQty,
+        action: diff >= 0 ? "IN" : "OUT",
+        note: diff >= 0 ? "Stock added" : "Stock updated",
+        performedBy: editorName,
+      });
+    }
 
     if (item && item.quantity > 0) {
       try {
@@ -1367,15 +1437,39 @@ router.post("/issues", requireAuth, checkRoleActionPermission("inventory-out", "
     if (data.inventoryItemId) {
       const item = await prisma.inventoryItem.findUnique({ where: { id: data.inventoryItemId } });
       if (!item) return res.status(404).json({ message: "Selected inventory item not found." });
-      if (item.quantity < data.quantity) {
+      const isReturn = data.status === "RETURNED";
+      if (!isReturn && item.quantity < data.quantity) {
         return res.status(400).json({
           message: `Insufficient stock. Only ${item.quantity} units available, but ${data.quantity} requested.`,
         });
       }
+      const nextQty = isReturn ? item.quantity + data.quantity : item.quantity - data.quantity;
       await prisma.inventoryItem.update({
         where: { id: data.inventoryItemId },
-        data: { quantity: item.quantity - data.quantity },
+        data: { quantity: nextQty },
       });
+      await recordStockHistory({
+        itemId: data.inventoryItemId,
+        previousStock: Number(item.quantity) || 0,
+        newStock: Number(data.quantity) || 0,
+        totalStock: Number(nextQty) || 0,
+        action: isReturn ? "IN" : "OUT",
+        note: isReturn
+          ? `Returned by ${data.issuedToPerson || "Employee"}`
+          : `Issued to ${data.issuedToPerson || "Employee"}`,
+        performedBy: req.user?.fullName || req.user?.email || "Admin",
+      });
+    }
+
+    if (data.status === "RETURNED" && req.body?.originalIssueId) {
+      const orig = await prisma.inventoryIssue.findUnique({ where: { id: String(req.body.originalIssueId) } });
+      if (orig) {
+        const remaining = (Number(orig.quantity) || 0) - (Number(data.quantity) || 0);
+        await prisma.inventoryIssue.update({
+          where: { id: orig.id },
+          data: remaining > 0 ? { quantity: remaining } : { status: "RETURNED" },
+        });
+      }
     }
 
     const issue = await prisma.inventoryIssue.create({

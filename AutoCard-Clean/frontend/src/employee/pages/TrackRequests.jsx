@@ -1320,13 +1320,13 @@ const RenderFormattedDetails = ({ text }) => {
 
 const TrackRequests = ({ isAdmin = false }) => {
   const navigate = useNavigate();
-  const { pollTick, markEmpNotificationsSeen } = usePoll();
+  const { pollTick, empNotifications, markEmpNotificationsSeen } = usePoll();
 
   useEffect(() => {
-    if (!isAdmin) {
+    if (!isAdmin && empNotifications.length > 0) {
       markEmpNotificationsSeen();
     }
-  }, [isAdmin, markEmpNotificationsSeen]);
+  }, [isAdmin, empNotifications.length, markEmpNotificationsSeen]);
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [editingReq, setEditingReq] = useState(null);

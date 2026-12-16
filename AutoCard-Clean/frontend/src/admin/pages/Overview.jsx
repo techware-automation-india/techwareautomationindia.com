@@ -3,10 +3,12 @@ import { Link, useNavigate } from "react-router-dom";
 import { Bell, Inbox } from "lucide-react";
 import { toast } from "sonner";
 import { apiGet } from "../../lib/api.js";
+import { usePoll } from "../../lib/pollContext.jsx";
 import { adminModules } from "../modules.js";
 
 const Overview = () => {
   const navigate = useNavigate();
+  const { refreshPoll } = usePoll();
   const [pendingCount, setPendingCount] = useState(0);
   const [pendingRequests, setPendingRequests] = useState([]);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -54,6 +56,7 @@ const Overview = () => {
     };
 
     loadPendingRequests();
+    refreshPoll();
     const intervalId = window.setInterval(loadPendingRequests, 30000);
     return () => window.clearInterval(intervalId);
   }, []);
@@ -67,7 +70,7 @@ const Overview = () => {
              Select a module to manage your organization.
           </p>
         </div>
-        <div className="relative">
+        <div className="relative hidden">
           <button
             type="button"
             onClick={() => setShowNotifications((prev) => !prev)}

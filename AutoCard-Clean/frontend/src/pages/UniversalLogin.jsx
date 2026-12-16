@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { ShieldCheck, Mail, Lock, ArrowLeft, LogIn, Eye, EyeOff, Loader2 } from "lucide-react";
-import { apiPost } from "../lib/api.js";
-import { saveAuth } from "../lib/auth.js";
+import { apiPost, getToken } from "../lib/api.js";
+import { getAuthUser, saveAuth } from "../lib/auth.js";
 
 
 const UniversalLogin = () => {
@@ -16,23 +16,62 @@ const UniversalLogin = () => {
   const [rememberMe, setRememberMe] = useState(savedRememberMe);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [autoFillCheckComplete, setAutoFillCheckComplete] = useState(false);
+  const rememberMeRef = useRef(savedRememberMe);
+  const emailInputRef = useRef(null);
+  const passwordInputRef = useRef(null);
+  const requestInProgressRef = useRef(false);
+  const lastAutoAttemptRef = useRef("");
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (submitting) return;
-    setSubmitting(true);
+  useEffect(() => {
+    if (!savedRememberMe) return;
+
+    const token = getToken();
+    const user = getAuthUser();
+    if (!token || !user) return;
 
     try {
-      // Universal login - backend determines the role
-      const data = await apiPost("/auth/login", {
-        email: formData.email,
-        password: formData.password,
-      });
+      const payload = token.split(".")[1];
+      const base64Payload = payload
+        .replace(/-/g, "+")
+        .replace(/_/g, "/")
+        .padEnd(Math.ceil(payload.length / 4) * 4, "=");
+      const claims = JSON.parse(
+        window.atob(base64Payload)
+      );
+      if (
+        claims.id !== user.id ||
+        claims.role !== user.role ||
+        !Number.isFinite(claims.exp) ||
+        claims.exp * 1000 <= Date.now()
+      ) {
+        return;
+      }
 
-      // Save or clear "Remember me" data
-      if (rememberMe) {
-        localStorage.setItem("universal_email", formData.email);
-        localStorage.setItem("universal_password", formData.password);
+      const roleRoutes = {
+        ADMIN: "/admin",
+        EMPLOYEE: "/employee",
+        CUSTOMER: "/customer",
+      };
+      const destination = roleRoutes[user.role];
+      if (destination) {
+        navigate(destination, { replace: true });
+      }
+    } catch {
+      // Fall back to the saved credentials when the stored session is invalid.
+    }
+  }, [navigate, savedRememberMe]);
+
+  const submitCredentials = useCallback(async (email, password) => {
+    if (requestInProgressRef.current) return;
+    requestInProgressRef.current = true;
+    setSubmitting(true);
+    try {
+      const data = await apiPost("/auth/login", { email, password });
+
+      if (rememberMeRef.current) {
+        localStorage.setItem("universal_email", email);
+        localStorage.setItem("universal_password", password);
         localStorage.setItem("universal_remember", "true");
       } else {
         localStorage.removeItem("universal_email");
@@ -40,25 +79,59 @@ const UniversalLogin = () => {
         localStorage.removeItem("universal_remember");
       }
 
-      // Persist the authenticated session
       saveAuth(data.token, data.user);
-
-      // Auto-redirect based on user role
       const roleRoutes = {
         ADMIN: "/admin",
         EMPLOYEE: "/employee",
         CUSTOMER: "/customer",
       };
-
-      const redirectPath = roleRoutes[data.user.role] || "/";
-      navigate(redirectPath);
-
+      navigate(roleRoutes[data.user.role] || "/", { replace: true });
       toast.success(`Welcome back, ${data.user.fullName}!`);
     } catch (err) {
       toast.error(err.message || "Login failed. Please check your credentials.");
     } finally {
+      requestInProgressRef.current = false;
       setSubmitting(false);
     }
+  }, [navigate]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const email = emailInputRef.current?.value || "";
+      const password = passwordInputRef.current?.value || "";
+      if (email || password) {
+        setFormData((current) => ({
+          email: email || current.email,
+          password: password || current.password,
+        }));
+      }
+      setAutoFillCheckComplete(true);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    const email = formData.email.trim();
+    const password = formData.password;
+    if (!rememberMe || !autoFillCheckComplete || !email || !password) return;
+
+    const attemptKey = `${email.toLowerCase()}\u0000${password}`;
+    if (lastAutoAttemptRef.current === attemptKey) return;
+
+    const timer = window.setTimeout(() => {
+      if (requestInProgressRef.current || lastAutoAttemptRef.current === attemptKey) return;
+      lastAutoAttemptRef.current = attemptKey;
+      submitCredentials(email, password);
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [autoFillCheckComplete, formData.email, formData.password, rememberMe, submitCredentials]);
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const email = formData.email.trim();
+    const password = formData.password;
+    lastAutoAttemptRef.current = `${email.toLowerCase()}\u0000${password}`;
+    submitCredentials(email, password);
   };
 
   const inputClass =
@@ -102,6 +175,7 @@ const UniversalLogin = () => {
             <div className="relative">
               <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <input
+                ref={emailInputRef}
                 type="text"
                 className={inputClass}
                 placeholder="Email or Username"
@@ -116,6 +190,7 @@ const UniversalLogin = () => {
             <div className="relative">
               <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <input
+                ref={passwordInputRef}
                 type={showPassword ? "text" : "password"}
                 className={inputClass + " pr-11"}
                 placeholder="Password"
@@ -140,7 +215,16 @@ const UniversalLogin = () => {
                 <input
                   type="checkbox"
                   checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    rememberMeRef.current = checked;
+                    setRememberMe(checked);
+                    if (!checked) {
+                      localStorage.removeItem("universal_email");
+                      localStorage.removeItem("universal_password");
+                      localStorage.removeItem("universal_remember");
+                    }
+                  }}
                   className="rounded border-border"
                 />
                 Remember me

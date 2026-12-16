@@ -133,6 +133,29 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
   const [tableRoot3Filter, setTableRoot3Filter] = useState("ALL");
   const [tableRoot4Filter, setTableRoot4Filter] = useState("ALL");
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [selectedReturnEmp, setSelectedReturnEmp] = useState("");
+  const [selectedReturnIssueId, setSelectedReturnIssueId] = useState("");
+  const [returnSelections, setReturnSelections] = useState({});
+
+  const returnEmpNames = useMemo(() => {
+    const names = new Set();
+    issues.forEach((i) => {
+      if ((i.status || "ISSUED") === "ISSUED") {
+        const name = (i.assignedToPerson || i.issuedToPerson || "").trim();
+        if (name) names.add(name);
+      }
+    });
+    return Array.from(names).sort();
+  }, [issues]);
+
+  const returnEmpIssues = useMemo(() => {
+    if (!selectedReturnEmp) return [];
+    return issues.filter(
+      (i) =>
+        (i.status || "ISSUED") === "ISSUED" &&
+        (i.assignedToPerson || i.issuedToPerson || "").trim() === selectedReturnEmp
+    );
+  }, [issues, selectedReturnEmp]);
   const [submitting, setSubmitting] = useState(false);
   const [viewDetailsModal, setViewDetailsModal] = useState(null);
 
@@ -259,12 +282,29 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
       toast.error("Company or project name is required.");
       return;
     }
-    const itemsToIssue =
-      issueCart.length > 0
-        ? issueCart
-        : form.itemName && form.itemName.trim()
-        ? [{ inventoryItemId: form.inventoryItemId || null, itemName: form.itemName.trim(), quantity: Number(form.quantity || 1) }]
+    const selectedReturnItems =
+      form.status === "RETURNED"
+        ? returnEmpIssues
+            .filter((iss) => returnSelections[iss.id]?.checked)
+            .map((iss) => ({
+              inventoryItemId: iss.inventoryItemId || null,
+              itemName: iss.itemName,
+              quantity: Math.min(
+                Number(iss.quantity) || 1,
+                Math.max(1, Number(returnSelections[iss.id]?.qty ?? iss.quantity ?? 1))
+              ),
+              originalIssueId: iss.id,
+            }))
         : [];
+
+    const itemsToIssue =
+      selectedReturnItems.length > 0
+        ? selectedReturnItems
+        : issueCart.length > 0
+          ? issueCart
+          : form.itemName && form.itemName.trim()
+            ? [{ inventoryItemId: form.inventoryItemId || null, itemName: form.itemName.trim(), quantity: Number(form.quantity || 1) }]
+            : [];
     if (itemsToIssue.length === 0) {
       toast.error("Please add at least one item to issue.");
       return;
@@ -281,16 +321,26 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
           quantity: Number(cartItem.quantity || 1),
           issueDate: form.issueDate || new Date().toISOString().slice(0, 10),
           status: form.status || "ISSUED",
+          originalIssueId:
+            cartItem.originalIssueId ||
+            (form.status === "RETURNED" && selectedReturnIssueId ? selectedReturnIssueId : undefined),
           notes: form.notes || null,
         });
       }
       toast.success(
-        itemsToIssue.length > 1
-          ? `${itemsToIssue.length} materials issued successfully!`
-          : "Material issued successfully!"
+        form.status === "RETURNED"
+          ? itemsToIssue.length > 1
+            ? `${itemsToIssue.length} materials returned successfully!`
+            : "Material returned successfully!"
+          : itemsToIssue.length > 1
+            ? `${itemsToIssue.length} materials issued successfully!`
+            : "Material issued successfully!"
       );
       setIsModalOpen(false);
       setIssueCart([]);
+      setSelectedReturnEmp("");
+      setSelectedReturnIssueId("");
+      setReturnSelections({});
       setForm({
         level1Id: "ALL",
         level2Id: "ALL",
@@ -1013,8 +1063,14 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                   <PackageMinus className="h-5 w-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-base text-foreground">Issue Material / Stock Out</h3>
-                  <p className="text-xs text-muted-foreground">Select Root 1, 2, 3, 4 folder to pick registered stock item or enter details</p>
+                  <h3 className="font-display font-bold text-base text-foreground">
+                    {form.status === "RETURNED" ? "Return Material / Stock In" : "Issue Material / Stock Out"}
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    {form.status === "RETURNED"
+                      ? "Select Root 1, 2, 3, 4 folder to return stock back to inventory"
+                      : "Select Root 1, 2, 3, 4 folder to pick registered stock item or enter details"}
+                  </p>
                 </div>
               </div>
               <button
@@ -1035,7 +1091,213 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto flex-1">
+            <form onSubmit={handleSubmit} className="p-6 space-y-5 overflow-y-auto flex-1">
+              <div className="rounded-2xl border border-border/70 bg-secondary/25 p-3.5">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
+                  Transaction Type
+                </label>
+                <select
+                  value={form.status || "ISSUED"}
+                  onChange={(e) => {
+                    const nextStatus = e.target.value;
+                    setSelectedReturnEmp("");
+                    setSelectedReturnIssueId("");
+                    setForm((prev) => ({ ...prev, status: nextStatus }));
+                  }}
+                  className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm font-semibold text-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/30"
+                >
+                  <option value="ISSUED">Issue (Stock Out)</option>
+                  <option value="RETURNED">Return (Stock In)</option>
+                </select>
+              </div>
+
+              {form.status === "RETURNED" && (
+                <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3">
+                  <div>
+                    <label className="block text-xs font-bold text-foreground mb-1">
+                      Select Employee Name <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={selectedReturnEmp}
+                      onChange={(e) => {
+                        const emp = e.target.value;
+                        setSelectedReturnEmp(emp);
+                        setSelectedReturnIssueId("");
+                        setReturnSelections({});
+                        setForm((prev) => ({ ...prev, issuedToPerson: emp }));
+                      }}
+                      className="w-full px-3 py-2 bg-background border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/20"
+                    >
+                      <option value="">-- Select Employee --</option>
+                      {returnEmpNames.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {selectedReturnEmp && (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <label className="block text-xs font-bold text-foreground">
+                          Select Items to Return ({Object.values(returnSelections).filter((v) => v?.checked).length} selected)
+                        </label>
+                        {returnEmpIssues.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const allChecked = returnEmpIssues.every((iss) => returnSelections[iss.id]?.checked);
+                              const next = {};
+                              if (!allChecked) {
+                                returnEmpIssues.forEach((iss) => {
+                                  next[iss.id] = { checked: true, qty: Number(iss.quantity) || 1 };
+                                });
+                              }
+                              setReturnSelections(next);
+                            }}
+                            className="text-xs font-semibold text-primary hover:underline"
+                          >
+                            {returnEmpIssues.every((iss) => returnSelections[iss.id]?.checked) ? "Unselect All" : "Select All"}
+                          </button>
+                        )}
+                      </div>
+
+                      {returnEmpIssues.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-border bg-background/60 p-4 text-center text-xs text-muted-foreground">
+                          No issued items pending return for {selectedReturnEmp}.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 max-h-96 overflow-y-auto pr-1">
+                          {returnEmpIssues.map((iss) => {
+                            const sel = returnSelections[iss.id] || { checked: false, qty: Number(iss.quantity) || 1 };
+                            const dateStr = new Date(iss.issueDate || iss.createdAt).toLocaleDateString("en-IN", {
+                              day: "2-digit",
+                              month: "short",
+                              year: "numeric",
+                            });
+                            const proj = iss.companyName || iss.issuedToCompany || "No Project";
+                            const matchedCatalogItem = items.find((x) => x.id === iss.inventoryItemId);
+                            const rawImg =
+                              iss.inventoryItem?.photoUrl ||
+                              iss.inventoryItem?.img ||
+                              matchedCatalogItem?.photoUrl ||
+                              matchedCatalogItem?.img ||
+                              "";
+                            const apiBase = (import.meta.env.VITE_API_URL || "http://localhost:4001").replace(/\/$/, "");
+                            const imgSrc = rawImg && rawImg.startsWith("/uploads") ? `${apiBase}${rawImg}` : rawImg;
+                            const maxQty = Number(iss.quantity) || 1;
+                            const toggleChecked = (checked) => {
+                              setReturnSelections((prev) => ({
+                                ...prev,
+                                [iss.id]: { checked, qty: prev[iss.id]?.qty ?? maxQty },
+                              }));
+                              if (checked) {
+                                setForm((prev) => ({
+                                  ...prev,
+                                  issuedToPerson: iss.assignedToPerson || iss.issuedToPerson || selectedReturnEmp,
+                                  issuedToCompany: iss.companyName || iss.issuedToCompany || prev.issuedToCompany,
+                                }));
+                              }
+                            };
+                            return (
+                              <div
+                                key={iss.id}
+                                onClick={() => toggleChecked(!sel.checked)}
+                                className={`rounded-2xl border p-3.5 cursor-pointer transition-all flex flex-col gap-3 ${
+                                  sel.checked
+                                    ? "border-emerald-500 bg-emerald-500/5 ring-2 ring-emerald-500/20 shadow-sm"
+                                    : "border-border bg-background hover:border-primary/40"
+                                }`}
+                              >
+                                <div className="relative h-48 w-full rounded-xl border border-border/70 bg-white dark:bg-secondary/20 p-1 overflow-hidden flex items-center justify-center">
+                                  {imgSrc ? (
+                                    <img
+                                      src={imgSrc}
+                                      alt={iss.itemName}
+                                      className="h-full w-full object-contain"
+                                      onError={(e) => {
+                                        e.currentTarget.style.display = "none";
+                                      }}
+                                    />
+                                  ) : (
+                                    <Package className="h-8 w-8 text-muted-foreground" />
+                                  )}
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(sel.checked)}
+                                    onChange={(e) => {
+                                      e.stopPropagation();
+                                      toggleChecked(e.target.checked);
+                                    }}
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="absolute top-2.5 left-2.5 h-4 w-4 rounded border-border text-emerald-600 focus:ring-emerald-500 bg-background"
+                                  />
+                                </div>
+
+                                <div className="space-y-1.5 text-xs">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Product Name</span>
+                                    <span className="font-bold text-foreground truncate">{iss.itemName}</span>
+                                  </div>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Project</span>
+                                    <span className="font-medium text-foreground truncate">{proj}</span>
+                                  </div>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Issue Date</span>
+                                    <span className="text-foreground">{dateStr}</span>
+                                  </div>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Issued Qty</span>
+                                    <span className="font-bold text-emerald-600">{maxQty}</span>
+                                  </div>
+                                </div>
+
+                                {sel.checked && (
+                                  <div
+                                    className="flex items-center justify-between rounded-xl border border-border bg-background px-3 py-1.5"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Qty</span>
+                                    <div className="flex items-center gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setReturnSelections((prev) => ({
+                                            ...prev,
+                                            [iss.id]: { ...sel, qty: Math.max(1, (sel.qty || 1) - 1) },
+                                          }))
+                                        }
+                                        className="h-6 w-6 rounded-md bg-secondary hover:bg-secondary/80 text-xs font-bold flex items-center justify-center"
+                                      >
+                                        -
+                                      </button>
+                                      <span className="w-8 text-center text-xs font-bold tabular-nums">{sel.qty}</span>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setReturnSelections((prev) => ({
+                                            ...prev,
+                                            [iss.id]: { ...sel, qty: Math.min(maxQty, (sel.qty || 1) + 1) },
+                                          }))
+                                        }
+                                        className="h-6 w-6 rounded-md bg-secondary hover:bg-secondary/80 text-xs font-bold flex items-center justify-center"
+                                      >
+                                        +
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
               {issueCart.length > 0 && (
                 <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 dark:bg-emerald-950/15 p-4 space-y-3">
                   <div className="flex items-center justify-between">
@@ -1123,6 +1385,8 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                 </div>
               )}
 
+              {form.status !== "RETURNED" && (
+              <>
               {/* ── 4-Level Root Hierarchy Filter (Root 1 -> Root 2 -> Root 3 -> Root 4) ── */}
               <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 dark:bg-amber-950/15 p-4 space-y-3">
                 <div className="flex items-center justify-between">
@@ -1454,6 +1718,7 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                             </div>
                             <button
                               type="button"
+                              disabled={!isSelected && Number(item.quantity || 0) <= 0}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 toggleCart();
@@ -1461,10 +1726,12 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                               className={`w-full py-2 rounded-xl text-xs font-bold transition-colors ${
                                 isSelected
                                   ? "bg-emerald-600 text-white hover:bg-emerald-700"
-                                  : "bg-blue-600 text-white hover:bg-blue-700"
+                                  : Number(item.quantity || 0) <= 0
+                                    ? "bg-secondary text-muted-foreground cursor-not-allowed opacity-70"
+                                    : "bg-blue-600 text-white hover:bg-blue-700"
                               }`}
                             >
-                              {isSelected ? "Added ✓" : "+ Add to Issue"}
+                              {isSelected ? "Added ✓" : Number(item.quantity || 0) <= 0 ? "Out of Stock" : "+ Add to Issue"}
                             </button>
                           </div>
                         </div>
@@ -1478,7 +1745,11 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                   </p>
                 )}
               </div>
+              </>
+              )}
 
+              {form.status !== "RETURNED" && (
+              <>
               <div className="grid grid-cols-2 gap-4">
                 {/* Issued To Person */}
                 <div>
@@ -1488,11 +1759,18 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                   <input
                     type="text"
                     required
-                    placeholder="Employee name"
+                    list="issued-to-emp-list"
+                    placeholder="Select or type employee name"
                     value={form.issuedToPerson}
                     onChange={(e) => setForm((prev) => ({ ...prev, issuedToPerson: e.target.value }))}
                     className="w-full px-3 py-2 bg-background border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/20"
                   />
+                  <datalist id="issued-to-emp-list">
+                    {(propAssignedUsers || []).map((u) => {
+                      const label = u.fullName || u.name || u.email || u.employeeCode || "";
+                      return label ? <option key={u.id || label} value={label} /> : null;
+                    })}
+                  </datalist>
                 </div>
 
                 {/* Company / Project */}
@@ -1525,23 +1803,8 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                   />
                 </div>
               </div>
-
-              {/* Status */}
-              <div>
-                <label className="block text-xs font-bold text-foreground mb-1">
-                  Status
-                </label>
-                <select
-                  value={form.status}
-                  onChange={(e) => setForm((prev) => ({ ...prev, status: e.target.value }))}
-                  className="w-full px-3 py-2 bg-background border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/20"
-                >
-                  <option value="ISSUED">ISSUED (Active Outward)</option>
-                  <option value="RETURNED">RETURNED (Restocked)</option>
-                  <option value="CONSUMED">CONSUMED (Used up)</option>
-                  <option value="DAMAGED">DAMAGED (Scrapped)</option>
-                </select>
-              </div>
+              </>
+              )}
 
               {/* Notes */}
               <div>
@@ -1571,7 +1834,13 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                   disabled={submitting}
                   className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold rounded-xl shadow-sm disabled:opacity-50 flex items-center gap-2 cursor-pointer"
                 >
-                  {submitting ? "Issuing..." : "Confirm Issue Material"}
+                  {submitting
+                    ? form.status === "RETURNED"
+                      ? "Returning..."
+                      : "Issuing..."
+                    : form.status === "RETURNED"
+                      ? "Confirm Return Material"
+                      : "Confirm Issue Material"}
                 </button>
               </div>
             </form>

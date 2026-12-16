@@ -262,14 +262,9 @@ const Requests = ({
   const [actingId, setActingId] = useState(null);
   const [previewId, setPreviewId] = useState(null);
   
-  // Set default filters to current month/year
-  const now = new Date();
-  const currentMonth = now.getMonth() + 1; // 1-12
-  const currentYear = now.getFullYear();
-  
   const [statusFilter, setStatusFilter] = useState("ALL");
-  const [monthFilter, setMonthFilter] = useState(String(currentMonth));
-  const [yearFilter, setYearFilter] = useState(String(currentYear));
+  const [monthFilter, setMonthFilter] = useState("ALL");
+  const [yearFilter, setYearFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const [reasonRequest, setReasonRequest] = useState(null);
   const canReview = !isEmployeeView || employeePermissions?.canEdit === true;

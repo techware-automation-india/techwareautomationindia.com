@@ -62,7 +62,7 @@ router.get(
         profileImage: u.employeeProfile?.profileImage ?? null,
         createdAt: u.createdAt,
       }));
-
+     console.log("Employees fetched:", result);
       res.json({ employees: result });
     } catch (err) {
       console.error("List employees error:", err);

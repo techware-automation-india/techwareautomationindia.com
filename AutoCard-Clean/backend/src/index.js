@@ -227,7 +227,8 @@ app.use((_req, res, next) => {
 // Brute-force protection on auth endpoints
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 20,
+  max: 100,
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
   message: { message: "Too many login attempts. Please try again after 15 minutes." },
@@ -368,6 +369,7 @@ if (process.env.VERCEL !== "1") {
     console.log(`🚀 Server running on port ${PORT}`);
     console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
     await logDatabaseConnection();
+    startDatabaseHealthCheck();
 
     // Auto-clean stale approved uncollected inventory requests every 30 minutes
     try {

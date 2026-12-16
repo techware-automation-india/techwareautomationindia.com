@@ -5,7 +5,7 @@ import {
   Folder, FolderPlus, FolderTree, Package, Plus, Search, ChevronRight,
   ChevronDown, ArrowLeft, Edit3, Trash2, Loader2, Layers, AlertCircle,
   FileText, LayoutGrid, List, RefreshCw, X, Box, Sparkles, PackagePlus, Clock, Tag, Boxes, Eye,
-  User, Users, ShieldCheck, ArrowRightLeft, Download, MapPin
+  User, Users, ShieldCheck, ArrowRightLeft, Download, MapPin, History
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiGet, apiDelete } from "../../../lib/api.js";
@@ -367,6 +367,23 @@ const CategoryTreeNode = ({
 // Main InventoryInView Component
 // ═══════════════════════════════════════════════════════════════════════════
 const InventoryInView = ({ onBackToHub, assignedUsers: propAssignedUsers, currentUser: propCurrentUser }) => {
+  const [historyModalItem, setHistoryModalItem] = useState(null);
+  const [historyRows, setHistoryRows] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  const openHistoryModal = async (item) => {
+    setHistoryModalItem(item);
+    setHistoryRows([]);
+    setHistoryLoading(true);
+    try {
+      const res = await apiGet(`/inventory/items/${item.id}/history`);
+      setHistoryRows(Array.isArray(res?.history) ? res.history : []);
+    } catch (err) {
+      toast.error(err?.message || "Failed to load item history.");
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
   // Navigation stack: array of category objects [rootCategory, sub2, sub3, sub4]
   const [navPath, setNavPath] = useState([]);
   const [allCategories, setAllCategories] = useState([]);
@@ -2537,6 +2554,14 @@ const InventoryInView = ({ onBackToHub, assignedUsers: propAssignedUsers, curren
                               <h4 className="font-display text-sm font-bold text-foreground line-clamp-1 group-hover:text-primary transition-colors">
                                 {item.name}
                               </h4>
+                              <button
+                                type="button"
+                                onClick={() => openHistoryModal(item)}
+                                className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-border bg-secondary/50 px-2 py-0.5 text-[11px] font-semibold text-primary hover:bg-primary/10 transition-colors"
+                              >
+                                <History className="h-3 w-3" />
+                                History
+                              </button>
                             </div>
                             {(item.code || item.sku) ? (
                               <p className="text-[11px] font-mono text-muted-foreground mt-0.5">
@@ -3055,6 +3080,126 @@ const InventoryInView = ({ onBackToHub, assignedUsers: propAssignedUsers, curren
           }}
         />
       )}
+
+      {historyModalItem &&
+        createPortal(
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4">
+            <div className="w-full max-w-3xl rounded-2xl border border-border bg-background shadow-2xl overflow-hidden">
+              <div className="flex items-center justify-between gap-4 px-6 py-5 border-b border-border bg-gradient-to-r from-primary/5 via-background to-secondary/20">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="h-11 w-11 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
+                    <History className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="font-display text-lg font-bold text-foreground truncate">
+                        {historyModalItem.name}
+                      </h3>
+                      {(historyModalItem.code || historyModalItem.sku) && (
+                        <span className="inline-flex items-center rounded-md bg-secondary px-2 py-0.5 text-[11px] font-mono font-semibold text-muted-foreground border border-border">
+                          SKU: {historyModalItem.code || historyModalItem.sku}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-0.5">Item Stock History</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-1.5 text-right">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                      Current Stock
+                    </div>
+                    <div className="text-sm font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
+                      {historyModalItem.quantity ?? 0} {historyModalItem.unit || "Nos"}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryModalItem(null)}
+                    className="rounded-lg p-2 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+                    aria-label="Close"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+              <div className="p-6 max-h-[65vh] overflow-y-auto">
+                {historyLoading ? (
+                  <div className="flex items-center justify-center py-12 text-sm text-muted-foreground gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                    Loading stock history...
+                  </div>
+                ) : historyRows.length === 0 ? (
+                  <div className="text-center py-12 rounded-xl border border-dashed border-border bg-secondary/10 text-sm text-muted-foreground">
+                    No stock history recorded yet for this item.
+                  </div>
+                ) : (
+                  <div className="overflow-auto max-h-[340px] rounded-xl border border-border shadow-xs">
+                    <table className="w-full text-sm">
+                      <thead className="sticky top-0 z-10 bg-secondary/95 backdrop-blur-xs text-[11px] uppercase tracking-wider text-muted-foreground border-b border-border">
+                        <tr>
+                          <th className="px-4 py-3 text-left font-semibold w-14">S.No</th>
+                          <th className="px-4 py-3 text-left font-semibold">Date (Item In Date)</th>
+                          <th className="px-4 py-3 text-right font-semibold">Previous Stock</th>
+                          <th className="px-4 py-3 text-right font-semibold">New Stock</th>
+                          <th className="px-4 py-3 text-right font-semibold">Total</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/70">
+                        {historyRows.map((row, idx) => (
+                          <tr
+                            key={row.id || idx}
+                            className="even:bg-secondary/15 hover:bg-primary/5 transition-colors"
+                          >
+                            <td className="px-4 py-3 text-muted-foreground tabular-nums font-medium">
+                              {idx + 1}
+                            </td>
+                            <td className="px-4 py-3 text-foreground whitespace-nowrap font-medium">
+                              {new Date(row.createdAt).toLocaleString("en-IN", {
+                                day: "2-digit",
+                                month: "short",
+                                year: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </td>
+                            <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">
+                              {row.previousStock} {historyModalItem.unit || "Nos"}
+                            </td>
+                            <td className="px-4 py-3 text-right tabular-nums">
+                              <span
+                                className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold ${
+                                  row.action === "IN"
+                                    ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                                    : "bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                                }`}
+                              >
+                                {row.action === "IN" ? `+${row.newStock}` : `-${row.newStock}`} {historyModalItem.unit || "Nos"}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-right tabular-nums font-bold text-foreground">
+                              {row.totalStock} {historyModalItem.unit || "Nos"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center justify-end px-6 py-3 border-t border-border bg-secondary/10">
+                <button
+                  type="button"
+                  onClick={() => setHistoryModalItem(null)}
+                  className="px-4 py-1.5 rounded-lg border border-border bg-background text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

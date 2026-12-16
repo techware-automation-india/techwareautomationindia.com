@@ -5,6 +5,7 @@ import {
   ShoppingBag,
   ChevronRight,
   Briefcase,
+  PackageMinus,
 } from "lucide-react";
 
 const subModules = [
@@ -29,6 +30,17 @@ const subModules = [
     icon: ShoppingBag,
     accent: "text-emerald-600 bg-emerald-500/10 border-emerald-500/20",
     badge: "Marketing / Sales",
+  },
+  {
+    id: "inventory-out-logs",
+    title: "Stock Issue & Return",
+    subtitle: "Issued & Returned Items",
+    path: "/admin/inventory-out-logs",
+    description:
+      "View all items issued, dispatched, and returned from the Inventory Out module, including recipient, quantity, date, and notes.",
+    icon: PackageMinus,
+    accent: "text-rose-600 bg-rose-500/10 border-rose-500/20",
+    badge: "Issue & Return",
   },
 ];
 

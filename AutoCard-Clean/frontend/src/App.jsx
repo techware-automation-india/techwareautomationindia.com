@@ -33,6 +33,7 @@ const CustomerOrders = lazy(() => import("./admin/pages/CustomerOrders.jsx"));
 const CustomerLogs = lazy(() => import("./admin/pages/CustomerLogs.jsx"));
 const CustomerReports = lazy(() => import("./admin/pages/CustomerReports.jsx"));
 const BusinessOperationsHub = lazy(() => import("./admin/pages/BusinessOperationsHub.jsx"));
+const InventoryOutLogs = lazy(() => import("./admin/pages/InventoryOutLogs.jsx"));
 const SalesProduct = lazy(() => import("./admin/pages/SalesProduct.jsx"));
 const RequestsHome = lazy(() => import("./admin/pages/RequestsHome.jsx"));
 const OrderEmailSettings = lazy(() => import("./admin/pages/OrderEmailSettings.jsx"));
@@ -169,9 +170,11 @@ const AppRoutes = () => {
           <Route path="customer-logs" element={<CustomerLogs />} />
           <Route path="customer-reports" element={<CustomerReports />} /> */}
           <Route path="business-operations" element={<BusinessOperationsHub />} />
+          <Route path="inventory-out-logs" element={<InventoryOutLogs />} />
+          <Route path="inventory-out" element={<InventoryOutLogs />} />
           {/* <Route path="settings" element={<AdminSettings />} /> */}
           <Route path="sales-product" element={<SalesProduct />} />
-          <Route path="settings" element={<OrderEmailSettings />} />
+          {/* <Route path="settings" element={<OrderEmailSettings />} /> */}
           <Route path="requests" element={<RequestsHome />} />
           <Route path="requests/track" element={<AdminTrackRequests />} />
           <Route path="requests/tools-inventory" element={<RequestToolsInventory />} />

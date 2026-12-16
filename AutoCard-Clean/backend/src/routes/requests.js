@@ -2378,6 +2378,7 @@ router.post(["/my", "/"], async (req, res) => {
             }
           }
 
+          /*
           if (shortItems.length > 0) {
             console.log(`📧 [Requests] Triggering handleShortageEmailOnRequest for ${shortItems.length} short item(s), urgency=${urgency}`);
             const emailRes = await handleShortageEmailOnRequest({
@@ -2393,6 +2394,7 @@ router.post(["/my", "/"], async (req, res) => {
           } else {
             console.log(`✅ [Requests] No short items for request id=${createdRequest.id}`);
           }
+          */
         }
       } catch (shortageErr) {
         console.warn("⚠️ Shortage email trigger error:", shortageErr);
@@ -5653,6 +5655,7 @@ router.patch("/:id", async (req, res) => {
             }
           }
 
+          /*
           if (shortItems.length > 0) {
             await handleShortageEmailOnRequest({
               requestId: updated.id,
@@ -5662,6 +5665,7 @@ router.patch("/:id", async (req, res) => {
               shortItems,
             });
           }
+          */
         }
       } catch (shortageErr) {
         console.warn("⚠️ Shortage email trigger error on update:", shortageErr);

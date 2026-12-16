@@ -50,6 +50,17 @@ router.post("/login", async (req, res) => {
     return res.status(400).json({ message: "Invalid request data." });
   }
 
+  const loginStartedAt = Date.now();
+  const loginTimings = { userLookupMs: 0, passwordCheckMs: 0, roleLookupMs: 0 };
+  const logSlowLogin = (outcome) => {
+    const totalMs = Date.now() - loginStartedAt;
+    if (totalMs >= 1000) {
+      console.warn(
+        `[auth/login] Slow ${outcome}: lookup=${loginTimings.userLookupMs}ms, password=${loginTimings.passwordCheckMs}ms, role=${loginTimings.roleLookupMs}ms, total=${totalMs}ms`
+      );
+    }
+  };
+
   const { email, password, role } = parsed.data;
   const expectedRole = role ? roleMap[role] : null; // null means universal login
   
@@ -58,18 +69,20 @@ router.post("/login", async (req, res) => {
 
   try {
     let user;
-    
+    const userLookupStartedAt = Date.now();
+
     // For employees, use username (employee code) only - case insensitive (MySQL compatible)
     if (role === "employee") {
       const employeeProfile = await prisma.employeeProfile.findFirst({
         where: { employeeCode: normalizedEmail },
-        include: { 
-          user: { 
-            include: { 
-              employeeProfile: true, 
-              customerProfile: true
-            } 
-          } 
+        select: {
+          user: {
+            include: {
+              employeeProfile: {
+                select: { id: true, onboardingStatus: true },
+              },
+            },
+          },
         },
       });
       
@@ -82,9 +95,10 @@ router.post("/login", async (req, res) => {
         where: { 
           email: normalizedEmail
         },
-        include: { 
-          employeeProfile: true, 
-          customerProfile: true
+        include: {
+          employeeProfile: {
+            select: { id: true, onboardingStatus: true },
+          },
         },
       });
       
@@ -94,13 +108,14 @@ router.post("/login", async (req, res) => {
           where: { 
             employeeCode: normalizedEmail
           },
-          include: { 
-            user: { 
-              include: { 
-                employeeProfile: true, 
-                customerProfile: true
-              } 
-            } 
+          select: {
+            user: {
+              include: {
+                employeeProfile: {
+                  select: { id: true, onboardingStatus: true },
+                },
+              },
+            },
           },
         });
         
@@ -114,30 +129,38 @@ router.post("/login", async (req, res) => {
         where: { 
           email: normalizedEmail
         },
-        include: { 
-          employeeProfile: true, 
-          customerProfile: true
+        include: {
+          employeeProfile: {
+            select: { id: true, onboardingStatus: true },
+          },
         },
       });
     }
+    loginTimings.userLookupMs = Date.now() - userLookupStartedAt;
 
     // Generic message so we don't leak which emails/IDs exist.
     if (!user || !user.passwordHash) {
+      logSlowLogin("invalid-user");
       return res.status(401).json({ message: "Invalid credentials." });
     }
 
+    const passwordCheckStartedAt = Date.now();
     const passwordValid = await bcrypt.compare(password, user.passwordHash);
+    loginTimings.passwordCheckMs = Date.now() - passwordCheckStartedAt;
     if (!passwordValid) {
+      logSlowLogin("invalid-password");
       return res.status(401).json({ message: "Invalid credentials." });
     }
 
     if (!user.isActive) {
+      logSlowLogin("inactive-user");
       return res.status(403).json({ message: "This account is inactive." });
     }
 
     // If role is provided (old login pages), enforce role match
     // If no role (universal login), allow any role
     if (expectedRole && user.role !== expectedRole) {
+      logSlowLogin("role-mismatch");
       return res.status(403).json({
         message: `These credentials are not valid for ${role} login.`,
       });
@@ -149,6 +172,7 @@ router.post("/login", async (req, res) => {
       roleId: user.roleId 
     });
 
+    const roleLookupStartedAt = Date.now();
     if (!user.customRole) {
       try {
         if (user.roleId) {
@@ -177,9 +201,12 @@ router.post("/login", async (req, res) => {
         console.warn("Failed to fetch customRole for user:", roleErr.message);
       }
     }
+    loginTimings.roleLookupMs = Date.now() - roleLookupStartedAt;
+    logSlowLogin("success");
 
     return res.json({ token, user: publicUser(user) });
   } catch (err) {
+    logSlowLogin("error");
     console.error("Login error:", err);
     return res.status(500).json({ message: "Something went wrong. Please try again.", error: err?.message });
   }

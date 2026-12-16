@@ -9,6 +9,31 @@ const MONTH_NAMES = [
   "July", "August", "September", "October", "November", "December",
 ];
 
+const formatSpecs = (specs) => {
+  if (!specs) return "—";
+  let obj = specs;
+  if (typeof specs === "string") {
+    try {
+      obj = JSON.parse(specs);
+    } catch {
+      return specs;
+    }
+  }
+  if (Array.isArray(obj)) {
+    const parts = obj
+      .map((s) => `${s.key || s.name || ""}: ${s.value || ""}`.trim())
+      .filter((s) => s && s !== ":");
+    return parts.length ? parts.join(", ") : "—";
+  }
+  if (typeof obj === "object") {
+    const parts = Object.entries(obj)
+      .filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== "")
+      .map(([k, v]) => `${k}: ${v}`);
+    return parts.length ? parts.join(", ") : "—";
+  }
+  return "—";
+};
+
 const InventoryOutLogs = () => {
   const navigate = useNavigate();
   const [issues, setIssues] = useState([]);
@@ -234,6 +259,7 @@ const InventoryOutLogs = () => {
                     <th className="px-4 py-3 text-left font-semibold w-14 whitespace-nowrap">S.No</th>
                     <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">Issue Date</th>
                     <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">Item Name</th>
+                    <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">Tech Specs</th>
                     <th className="px-4 py-3 text-right font-semibold whitespace-nowrap">Qty</th>
                     <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">Emp / Person Name</th>
                     <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">Company / Project</th>
@@ -242,28 +268,50 @@ const InventoryOutLogs = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/70">
-                  {filtered.map((row, idx) => (
+                  {filtered.map((row, idx) => {
+                    const isClosedIssue = (row.notes || "").includes("[ISSUE_CLOSED]");
+                    const displayStatus = isClosedIssue ? "ISSUED" : row.status || "ISSUED";
+                    const isReturned = displayStatus === "RETURNED";
+                    const cleanNotes = (row.notes || "").replace(/\s*\[ISSUE_CLOSED\]/g, "").trim();
+                    return (
                     <tr key={row.id || idx} className="even:bg-secondary/15 hover:bg-primary/5 transition-colors">
                       <td className="px-4 py-3 text-muted-foreground tabular-nums font-medium">{idx + 1}</td>
                       <td className="px-4 py-3 whitespace-nowrap text-foreground">
-                        {new Date(row.issueDate || row.createdAt).toLocaleString("en-IN", {
+                        {new Date(row.issueDate || row.createdAt).toLocaleDateString("en-IN", {
                           day: "2-digit",
                           month: "short",
                           year: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
+                          timeZone: "Asia/Kolkata",
                         })}
                       </td>
                       <td className="px-4 py-3 font-semibold text-foreground">{row.itemName}</td>
+                      <td className="px-4 py-3 text-xs text-muted-foreground max-w-[220px]">
+                        {(() => {
+                          const text = formatSpecs(row.inventoryItem?.specifications);
+                          if (!text || text === "—") return <span>—</span>;
+                          return (
+                            <div className="flex flex-wrap gap-1">
+                              {text.split(", ").map((chip, cIdx) => (
+                                <span
+                                  key={cIdx}
+                                  className="inline-flex items-center rounded-md bg-secondary/80 border border-border/70 px-1.5 py-0.5 text-[11px] font-medium text-foreground/85"
+                                >
+                                  {chip}
+                                </span>
+                              ))}
+                            </div>
+                          );
+                        })()}
+                      </td>
                       <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">
                         <span
                           className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-bold ${
-                            row.status === "RETURNED"
+                            isReturned
                               ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                               : "bg-rose-500/10 text-rose-600 dark:text-rose-400"
                           }`}
                         >
-                          {row.status === "RETURNED" ? `+${row.quantity}` : `-${row.quantity}`} {row.inventoryItem?.unit || "Nos"}
+                          {isReturned ? `+${row.quantity}` : `-${row.quantity}`} {row.inventoryItem?.unit || "Nos"}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-foreground whitespace-nowrap">{row.assignedToPerson || "—"}</td>
@@ -271,19 +319,20 @@ const InventoryOutLogs = () => {
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span
                           className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
-                            row.status === "RETURNED"
+                            isReturned
                               ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400"
                               : "bg-rose-500/10 border-rose-500/20 text-rose-600 dark:text-rose-400"
                           }`}
                         >
-                          {row.status || "ISSUED"}
+                          {displayStatus}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-muted-foreground whitespace-normal break-words">
-                        {row.notes || "—"}
+                        {cleanNotes || "—"}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

@@ -1467,7 +1467,13 @@ router.post("/issues", requireAuth, checkRoleActionPermission("inventory-out", "
         const remaining = (Number(orig.quantity) || 0) - (Number(data.quantity) || 0);
         await prisma.inventoryIssue.update({
           where: { id: orig.id },
-          data: remaining > 0 ? { quantity: remaining } : { status: "RETURNED" },
+          data:
+            remaining > 0
+              ? { quantity: remaining }
+              : {
+                  status: "RETURNED",
+                  notes: orig.notes ? `${orig.notes} [ISSUE_CLOSED]` : "[ISSUE_CLOSED]",
+                },
         });
       }
     }

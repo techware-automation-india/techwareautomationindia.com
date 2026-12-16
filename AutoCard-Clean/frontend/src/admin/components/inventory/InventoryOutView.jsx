@@ -115,6 +115,31 @@ const getCategoryAncestryChain = (categoryOrItem, categoriesList = []) => {
   return chain;
 };
 
+const formatSpecsText = (specs) => {
+  if (!specs) return "—";
+  let obj = specs;
+  if (typeof specs === "string") {
+    try {
+      obj = JSON.parse(specs);
+    } catch {
+      return specs;
+    }
+  }
+  if (Array.isArray(obj)) {
+    const parts = obj
+      .map((s) => `${s.key || s.name || ""}: ${s.value || ""}`.trim())
+      .filter((s) => s && s !== ":");
+    return parts.length ? parts.join(", ") : "—";
+  }
+  if (typeof obj === "object") {
+    const parts = Object.entries(obj)
+      .filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== "")
+      .map(([k, v]) => `${k}: ${v}`);
+    return parts.length ? parts.join(", ") : "—";
+  }
+  return "—";
+};
+
 export default function InventoryOutView({ onBackToHub, assignedUsers: propAssignedUsers, currentUser: propCurrentUser }) {
   const canCreate = canPerformAction("inventory-out", "create");
   const canEdit = canPerformAction("inventory-out", "edit");
@@ -304,6 +329,8 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                 Math.max(1, Number(returnSelections[iss.id]?.qty ?? iss.quantity ?? 1))
               ),
               originalIssueId: iss.id,
+              issuedToPerson: iss.assignedToPerson || iss.issuedToPerson || selectedReturnEmp,
+              issuedToCompany: iss.companyName || iss.issuedToCompany || "",
             }))
         : [];
 
@@ -326,8 +353,8 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
         await apiPost("/inventory/issues", {
           inventoryItemId: cartItem.inventoryItemId || null,
           itemName: cartItem.itemName,
-          issuedToPerson: form.issuedToPerson.trim(),
-          issuedToCompany: form.issuedToCompany.trim(),
+          issuedToPerson: cartItem.issuedToPerson || form.issuedToPerson.trim(),
+          issuedToCompany: cartItem.issuedToCompany || form.issuedToCompany.trim(),
           quantity: Number(cartItem.quantity || 1),
           issueDate: form.issueDate || new Date().toISOString().slice(0, 10),
           status: form.status || "ISSUED",
@@ -1262,6 +1289,12 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                                     <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Issued Qty</span>
                                     <span className="font-bold text-emerald-600">{maxQty}</span>
                                   </div>
+                                  <div className="flex items-start justify-between gap-2">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground shrink-0">Tech Specs</span>
+                                    <span className="text-right text-muted-foreground break-words">
+                                      {formatSpecsText(iss.inventoryItem?.specifications || matchedCatalogItem?.specifications)}
+                                    </span>
+                                  </div>
                                 </div>
 
                                 {sel.checked && (
@@ -1875,6 +1908,7 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
               <tr className="border-b border-border bg-secondary/30 text-left text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                 <th className="px-4 py-3">S.No</th>
                 <th className="px-4 py-3">Item</th>
+                <th className="px-4 py-3">Tech Specs</th>
                 <th className="px-4 py-3">Qty</th>
                 <th className="px-4 py-3">Issued To</th>
                 <th className="px-4 py-3">Project / Company</th>
@@ -1895,11 +1929,14 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                   <tr key={issue.id || idx} className="hover:bg-secondary/20 transition-colors">
                     <td className="px-4 py-3 font-medium text-muted-foreground">{idx + 1}</td>
                     <td className="px-4 py-3 font-semibold text-foreground">{issue.itemName || "—"}</td>
+                    <td className="px-4 py-3 text-xs text-muted-foreground max-w-[200px] whitespace-normal break-words">
+                      {formatSpecsText(issue.inventoryItem?.specifications)}
+                    </td>
                     <td className="px-4 py-3 font-bold text-foreground">
                       {issue.quantity} {issue.unit || "Nos"}
                     </td>
-                    <td className="px-4 py-3 text-foreground">{issue.issuedToPerson || "—"}</td>
-                    <td className="px-4 py-3 text-foreground">{issue.issuedToCompany || "—"}</td>
+                    <td className="px-4 py-3 text-foreground">{issue.issuedToPerson || issue.assignedToPerson || "—"}</td>
+                    <td className="px-4 py-3 text-foreground">{issue.issuedToCompany || issue.companyName || "—"}</td>
                     <td className="px-4 py-3 text-muted-foreground">
                       {issue.location || issue.warehouse || "Default"}
                     </td>
@@ -1907,9 +1944,23 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                       {issue.issueDate ? new Date(issue.issueDate).toLocaleDateString("en-IN") : "—"}
                     </td>
                     <td className="px-4 py-3">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
-                        {issue.status || "ISSUED"}
-                      </span>
+                      {(() => {
+                        const displayStatus = (issue.notes || "").includes("[ISSUE_CLOSED]")
+                          ? "ISSUED"
+                          : issue.status || "ISSUED";
+                        const isRet = displayStatus === "RETURNED";
+                        return (
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                              isRet
+                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300"
+                                : "bg-rose-100 text-rose-800 dark:bg-rose-900/30 dark:text-rose-300"
+                            }`}
+                          >
+                            {displayStatus}
+                          </span>
+                        );
+                      })()}
                     </td>
                   </tr>
                 ))

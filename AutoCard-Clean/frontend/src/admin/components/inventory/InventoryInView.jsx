@@ -3161,6 +3161,7 @@ const InventoryInView = ({ onBackToHub, assignedUsers: propAssignedUsers, curren
                                 year: "numeric",
                                 hour: "2-digit",
                                 minute: "2-digit",
+                                timeZone: "Asia/Kolkata",
                               })}
                             </td>
                             <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">

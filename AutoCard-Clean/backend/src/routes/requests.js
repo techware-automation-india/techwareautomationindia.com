@@ -385,12 +385,16 @@ router.put("/order-email-settings", checkRolePermission(["inventory", "inventory
       return res.status(400).json({ message: `Invalid email address: ${email}` });
     }
   }
+  const cleanDays = Array.isArray(req.body?.outOfStockDays)
+    ? [...new Set(req.body.outOfStockDays.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort()
+    : [Number.isInteger(Number(req.body?.outOfStockDay)) ? Number(req.body.outOfStockDay) : 5];
   const updated = {
     adminOrderEmails,
     notifyShortageItem: req.body?.notifyShortageItem ?? true,
     notifyOutOfStockItem: req.body?.notifyOutOfStockItem ?? true,
     notifyViewInventoryOrder: req.body?.notifyViewInventoryOrder ?? true,
-    outOfStockDay: Number.isInteger(Number(req.body?.outOfStockDay)) ? Number(req.body.outOfStockDay) : 5,
+    outOfStockDay: cleanDays[0] ?? 5,
+    outOfStockDays: cleanDays,
     outOfStockTime: /^\d{2}:\d{2}$/.test(String(req.body?.outOfStockTime || "")) ? String(req.body.outOfStockTime) : "17:00",
     shortageDigestTime: /^\d{2}:\d{2}$/.test(String(req.body?.shortageDigestTime || "")) ? String(req.body.shortageDigestTime) : "17:00",
   };
@@ -2378,7 +2382,6 @@ router.post(["/my", "/"], async (req, res) => {
             }
           }
 
-          /*
           if (shortItems.length > 0) {
             console.log(`📧 [Requests] Triggering handleShortageEmailOnRequest for ${shortItems.length} short item(s), urgency=${urgency}`);
             const emailRes = await handleShortageEmailOnRequest({
@@ -2394,7 +2397,6 @@ router.post(["/my", "/"], async (req, res) => {
           } else {
             console.log(`✅ [Requests] No short items for request id=${createdRequest.id}`);
           }
-          */
         }
       } catch (shortageErr) {
         console.warn("⚠️ Shortage email trigger error:", shortageErr);
@@ -5655,7 +5657,6 @@ router.patch("/:id", async (req, res) => {
             }
           }
 
-          /*
           if (shortItems.length > 0) {
             await handleShortageEmailOnRequest({
               requestId: updated.id,
@@ -5665,7 +5666,6 @@ router.patch("/:id", async (req, res) => {
               shortItems,
             });
           }
-          */
         }
       } catch (shortageErr) {
         console.warn("⚠️ Shortage email trigger error on update:", shortageErr);

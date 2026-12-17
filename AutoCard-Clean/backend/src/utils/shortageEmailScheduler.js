@@ -27,6 +27,14 @@ function readOrderSettingsEmails() {
 async function getRecipientEmails() {
   const collected = [...readOrderSettingsEmails()];
   try {
+    const dbOrderSetting = await prisma.orderEmailSetting?.findUnique({ where: { id: "default" } });
+    if (dbOrderSetting && Array.isArray(dbOrderSetting.adminOrderEmails)) {
+      if (!(dbOrderSetting.notifyShortageItem === false && dbOrderSetting.notifyOutOfStockItem === false)) {
+        collected.push(...dbOrderSetting.adminOrderEmails);
+      }
+    }
+  } catch {}
+  try {
     const dbSetting = await prisma.inventoryAlertSetting?.findUnique({ where: { id: "default" } });
     if (dbSetting) {
       collected.push(

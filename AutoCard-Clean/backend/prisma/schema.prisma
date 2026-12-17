@@ -926,6 +926,7 @@ model OrderEmailSetting {
   notifyOutOfStockItem     Boolean  @default(true)
   notifyViewInventoryOrder Boolean  @default(true)
   outOfStockDay            Int      @default(5)
+  outOfStockDays           Json?
   outOfStockTime           String   @default("17:00")
   shortageDigestTime       String   @default("17:00")
   updatedAt                DateTime @updatedAt

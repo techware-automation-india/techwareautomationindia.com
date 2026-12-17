@@ -13,7 +13,7 @@ export default function OrderEmailSettings() {
   const [notifyShortageItem, setNotifyShortageItem] = useState(true);
   const [notifyOutOfStockItem, setNotifyOutOfStockItem] = useState(true);
   const [notifyViewInventoryOrder, setNotifyViewInventoryOrder] = useState(true);
-  const [outOfStockDay, setOutOfStockDay] = useState(5);
+  const [outOfStockDays, setOutOfStockDays] = useState([5]);
   const [outOfStockTime, setOutOfStockTime] = useState("17:00");
   const [shortageDigestTime, setShortageDigestTime] = useState("17:00");
 
@@ -25,7 +25,11 @@ export default function OrderEmailSettings() {
         setNotifyShortageItem(res?.notifyShortageItem ?? true);
         setNotifyOutOfStockItem(res?.notifyOutOfStockItem ?? true);
         setNotifyViewInventoryOrder(res?.notifyViewInventoryOrder ?? true);
-        setOutOfStockDay(res?.outOfStockDay ?? 5);
+        setOutOfStockDays(
+          Array.isArray(res?.outOfStockDays) && res.outOfStockDays.length > 0
+            ? res.outOfStockDays.map(Number)
+            : [res?.outOfStockDay ?? 5]
+        );
         setOutOfStockTime(res?.outOfStockTime || "17:00");
         setShortageDigestTime(res?.shortageDigestTime || "17:00");
       })
@@ -52,8 +56,24 @@ export default function OrderEmailSettings() {
     setEmailInput("");
   };
 
-  const handleRemoveEmail = (target) => {
-    setEmails((prev) => prev.filter((e) => e !== target));
+  const handleRemoveEmail = async (target) => {
+    const nextEmails = emails.filter((e) => e !== target);
+    setEmails(nextEmails);
+    try {
+      await apiPut("/requests/order-email-settings", {
+        adminOrderEmails: nextEmails,
+        notifyShortageItem,
+        notifyOutOfStockItem,
+        notifyViewInventoryOrder,
+        outOfStockDay: outOfStockDays[0] ?? 5,
+        outOfStockDays,
+        outOfStockTime,
+        shortageDigestTime,
+      });
+      toast.success("Email removed and saved.");
+    } catch (err) {
+      toast.error(err.message || "Failed to remove email.");
+    }
   };
 
   const handleSave = async () => {
@@ -77,7 +97,8 @@ export default function OrderEmailSettings() {
         notifyShortageItem,
         notifyOutOfStockItem,
         notifyViewInventoryOrder,
-        outOfStockDay: Number(outOfStockDay),
+        outOfStockDay: outOfStockDays[0] ?? 5,
+        outOfStockDays,
         outOfStockTime,
         shortageDigestTime,
       });
@@ -221,22 +242,44 @@ export default function OrderEmailSettings() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-muted-foreground mb-1">
-                  Select Day
+                <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
+                  Select Days
                 </label>
-                <select
-                  value={outOfStockDay}
-                  onChange={(e) => setOutOfStockDay(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-background text-sm text-foreground"
-                >
-                  <option value={0}>Sunday</option>
-                  <option value={1}>Monday</option>
-                  <option value={2}>Tuesday</option>
-                  <option value={3}>Wednesday</option>
-                  <option value={4}>Thursday</option>
-                  <option value={5}>Friday</option>
-                  <option value={6}>Saturday</option>
-                </select>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { val: 0, label: "Sun" },
+                    { val: 1, label: "Mon" },
+                    { val: 2, label: "Tue" },
+                    { val: 3, label: "Wed" },
+                    { val: 4, label: "Thu" },
+                    { val: 5, label: "Fri" },
+                    { val: 6, label: "Sat" },
+                  ].map((d) => {
+                    const active = outOfStockDays.includes(d.val);
+                    return (
+                      <button
+                        key={d.val}
+                        type="button"
+                        onClick={() =>
+                          setOutOfStockDays((prev) =>
+                            prev.includes(d.val)
+                              ? prev.length > 1
+                                ? prev.filter((x) => x !== d.val)
+                                : prev
+                              : [...prev, d.val].sort()
+                          )
+                        }
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                          active
+                            ? "bg-primary text-primary-foreground border-primary"
+                            : "bg-background text-muted-foreground border-border hover:bg-secondary"
+                        }`}
+                      >
+                        {d.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-muted-foreground mb-1">

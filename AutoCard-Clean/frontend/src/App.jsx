@@ -174,7 +174,7 @@ const AppRoutes = () => {
           <Route path="inventory-out" element={<InventoryOutLogs />} />
           {/* <Route path="settings" element={<AdminSettings />} /> */}
           <Route path="sales-product" element={<SalesProduct />} />
-          {/* <Route path="settings" element={<OrderEmailSettings />} /> */}
+          <Route path="settings" element={<OrderEmailSettings />} />
           <Route path="requests" element={<RequestsHome />} />
           <Route path="requests/track" element={<AdminTrackRequests />} />
           <Route path="requests/tools-inventory" element={<RequestToolsInventory />} />

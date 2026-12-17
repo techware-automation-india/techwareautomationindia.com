@@ -2551,7 +2551,7 @@ const InventoryInView = ({ onBackToHub, assignedUsers: propAssignedUsers, curren
                           {/* Title & SKU Code */}
                           <div>
                             <div className="flex items-start justify-between gap-2">
-                              <h4 className="font-display text-sm font-bold text-foreground line-clamp-1 group-hover:text-primary transition-colors">
+                              <h4 className="font-display text-sm font-bold text-foreground break-words group-hover:text-primary transition-colors">
                                 {item.name}
                               </h4>
                               <button
@@ -2564,7 +2564,7 @@ const InventoryInView = ({ onBackToHub, assignedUsers: propAssignedUsers, curren
                               </button>
                             </div>
                             {(item.code || item.sku) ? (
-                              <p className="text-[11px] font-mono text-muted-foreground mt-0.5">
+                              <p className="text-[11px] font-mono text-muted-foreground mt-0.5 break-all">
                                 SKU: <span className="font-semibold text-foreground/80">{item.code || item.sku}</span>
                               </p>
                             ) : null}

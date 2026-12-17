@@ -161,6 +161,7 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
   const [selectedReturnEmp, setSelectedReturnEmp] = useState("");
   const [selectedReturnIssueId, setSelectedReturnIssueId] = useState("");
   const [returnSelections, setReturnSelections] = useState({});
+  const [returnSearchItem, setReturnSearchItem] = useState("");
   const [allEmployees, setAllEmployees] = useState([]);
 
   useEffect(() => {
@@ -1176,11 +1177,22 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
 
                   {selectedReturnEmp && (
                     <div className="space-y-2.5">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <label className="block text-xs font-bold text-foreground">
                           Select Items to Return ({Object.values(returnSelections).filter((v) => v?.checked).length} selected)
                         </label>
-                        {returnEmpIssues.length > 0 && (
+                        <div className="flex items-center gap-2">
+                          <div className="relative">
+                            <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
+                            <input
+                              type="text"
+                              value={returnSearchItem}
+                              onChange={(e) => setReturnSearchItem(e.target.value)}
+                              placeholder="Search item..."
+                              className="pl-8 pr-2.5 py-1 rounded-lg border border-border bg-background text-xs focus:outline-none focus:ring-2 focus:ring-primary/30 w-44"
+                            />
+                          </div>
+                          {returnEmpIssues.length > 0 && (
                           <button
                             type="button"
                             onClick={() => {
@@ -1198,6 +1210,7 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                             {returnEmpIssues.every((iss) => returnSelections[iss.id]?.checked) ? "Unselect All" : "Select All"}
                           </button>
                         )}
+                        </div>
                       </div>
 
                       {returnEmpIssues.length === 0 ? (
@@ -1206,7 +1219,16 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                         </div>
                       ) : (
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 max-h-96 overflow-y-auto pr-1">
-                          {returnEmpIssues.map((iss) => {
+                          {returnEmpIssues
+                            .filter((iss) => {
+                              const q = returnSearchItem.trim().toLowerCase();
+                              if (!q) return true;
+                              return (
+                                (iss.itemName || "").toLowerCase().includes(q) ||
+                                (iss.companyName || iss.issuedToCompany || "").toLowerCase().includes(q)
+                              );
+                            })
+                            .map((iss) => {
                             const sel = returnSelections[iss.id] || { checked: false, qty: Number(iss.quantity) || 1 };
                             const dateStr = new Date(iss.issueDate || iss.createdAt).toLocaleDateString("en-IN", {
                               day: "2-digit",
@@ -1548,7 +1570,7 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
 
               {/* 2. Choose Registered Item from Filtered List */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="block text-xs font-bold text-foreground">
                     2. Select Registered Inventory Item{" "}
                     {isAllRootSelected || modalSearchItem.trim() ? (
@@ -1557,6 +1579,17 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                       <span className="text-muted-foreground font-normal">(Please select all roots down to the final folder)</span>
                     )}
                   </label>
+                  <div className="flex items-center gap-2">
+                    <div className="relative">
+                      <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={modalSearchItem}
+                        onChange={(e) => setModalSearchItem(e.target.value)}
+                        placeholder="Search item or SKU..."
+                        className="pl-8 pr-2.5 py-1 rounded-lg border border-border bg-background text-xs focus:outline-none focus:ring-2 focus:ring-primary/30 w-48"
+                      />
+                    </div>
                   {form.inventoryItemId && (
                     <button
                       type="button"
@@ -1566,6 +1599,7 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                       Clear Selection
                     </button>
                   )}
+                  </div>
                 </div>
 
                 <div className="flex overflow-x-auto gap-3 pb-2 snap-x">

@@ -1,7 +1,5 @@
 {
-  "adminOrderEmails": [
-    "ak0462463@gmail.com"
-  ],
+  "adminOrderEmails": [],
   "notifyShortageItem": true,
   "notifyOutOfStockItem": true,
   "notifyViewInventoryOrder": true,

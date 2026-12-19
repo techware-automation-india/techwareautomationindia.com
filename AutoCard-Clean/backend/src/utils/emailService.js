@@ -1339,7 +1339,7 @@ const hasLogo = fs.existsSync(logoPath);
         <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:740px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
           <div style="background:linear-gradient(135deg,#1e293b,#0f172a);padding:20px 24px;color:#ffffff;">
             ${hasLogo ? `<img src="cid:techwareLogo" alt="Techware Automation India" style="height:36px;width:auto;margin-bottom:8px;background:#ffffff;padding:4px 8px;border-radius:6px;display:block;" />` : ""}
-            <div style="font-size:12px;text-transform:uppercase;letter-spacing:1px;opacity:0.85;">Techware Automation India • Daily 6:00 PM Digest</div>
+            <div style="font-size:12px;text-transform:uppercase;letter-spacing:1px;opacity:0.85;">Techware Automation India • Daily Shortage Digest</div>
             <h2 style="margin:6px 0 0;font-size:20px;font-weight:700;">Daily Item Shortage Summary</h2>
           </div>
           <div style="padding:24px;">

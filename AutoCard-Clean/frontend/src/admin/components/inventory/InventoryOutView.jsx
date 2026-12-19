@@ -542,28 +542,10 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
     return categories.filter((c) => c.parentId && String(c.parentId) === String(form.level3Id));
   }, [categories, form.level3Id]);
 
-  // Check if user has reached the final/leaf level for the chosen path
+  // Show items as soon as Root 1 (or any deeper root) is selected
   const isAllRootSelected = useMemo(() => {
-    // Level 1 must be selected
-    if (!form.level1Id || form.level1Id === "ALL") return false;
-
-    // If level 1 has subcategories, level 2 must be selected
-    if (modalL2Options.length > 0) {
-      if (!form.level2Id || form.level2Id === "ALL") return false;
-
-      // If level 2 has subcategories, level 3 must be selected
-      if (modalL3Options.length > 0) {
-        if (!form.level3Id || form.level3Id === "ALL") return false;
-
-        // If level 3 has subcategories, level 4 must be selected
-        if (modalL4Options.length > 0) {
-          if (!form.level4Id || form.level4Id === "ALL") return false;
-        }
-      }
-    }
-
-    return true;
-  }, [form.level1Id, form.level2Id, form.level3Id, form.level4Id, modalL2Options, modalL3Options, modalL4Options]);
+    return Boolean(form.level1Id && form.level1Id !== "ALL");
+  }, [form.level1Id]);
 
   // Deepest selected category ID in modal
   const modalActiveCategoryId = useMemo(() => {

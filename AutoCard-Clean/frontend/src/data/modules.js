@@ -133,6 +133,16 @@ export const MODULES = [
   //   ],
   // },
   {
+    key: 'business-operations',
+    label: 'Business Operations',
+    icon: Building2,
+    subModules: [
+      { key: 'projects', label: 'Projects', icon: FolderKanban, description: 'Manage office & site projects' },
+      { key: 'sales-product', label: 'Sales Product', icon: Building2, description: 'Track market product sales' },
+      { key: 'inventory-out-logs', label: 'Stock Issue & Return', icon: Wrench, description: 'View issued & returned stock logs' },
+    ],
+  },
+  {
     key: 'projects',
     label: 'Projects',
     icon: FolderKanban,

@@ -41,7 +41,7 @@ export default function OrderEmailSettings() {
 
   const isValidEmail = (val) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val);
 
-  const handleAddEmail = () => {
+  const handleAddEmail = async () => {
     const trimmed = emailInput.trim();
     if (!trimmed) return;
     if (!isValidEmail(trimmed)) {
@@ -52,8 +52,24 @@ export default function OrderEmailSettings() {
       toast.error("This email is already added.");
       return;
     }
-    setEmails((prev) => [...prev, trimmed]);
+    const nextEmails = [...emails, trimmed];
+    setEmails(nextEmails);
     setEmailInput("");
+    try {
+      await apiPut("/requests/order-email-settings", {
+        adminOrderEmails: nextEmails,
+        notifyShortageItem,
+        notifyOutOfStockItem,
+        notifyViewInventoryOrder,
+        outOfStockDay: outOfStockDays[0] ?? 5,
+        outOfStockDays,
+        outOfStockTime,
+        shortageDigestTime,
+      });
+      toast.success("Email added and saved.");
+    } catch (err) {
+      toast.error(err.message || "Failed to save email.");
+    }
   };
 
   const handleRemoveEmail = async (target) => {

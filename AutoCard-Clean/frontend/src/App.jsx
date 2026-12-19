@@ -18,6 +18,7 @@ import Projects from "./admin/pages/Projects.jsx";
 import RolesAccess from "./admin/pages/RolesAccess.jsx";
 import ShiftLocation from "./admin/pages/ShiftLocation.jsx";
 import Roster from "./admin/pages/Roster.jsx";
+import IsoCertifications from "./pages/IsoCertifications.jsx";
 
 import EmployeeLayout from "./employee/EmployeeLayout.jsx";
 import EmployeeOverview from "./employee/pages/Overview.jsx";
@@ -40,6 +41,7 @@ const App = () => (
       <Route path="/machines" element={<Machines />} />
       <Route path="/login/:role" element={<Login />} />
 
+      <Route path="/iso-certifications" element={<IsoCertifications />} />
       <Route path="/admin" element={<AdminLayout />}>
         <Route index element={<Overview />} />
         <Route path="employee" element={<Employee />} />

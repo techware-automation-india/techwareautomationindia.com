@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
   FolderKanban,
@@ -46,13 +46,15 @@ const subModules = [
 
 const BusinessOperationsHub = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const basePath = location.pathname.startsWith("/employee") ? "/employee" : "/admin";
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto animate-in fade-in duration-300">
       <div className="flex items-center gap-3.5">
         <button
           type="button"
-          onClick={() => navigate("/admin")}
+          onClick={() => navigate(basePath)}
           className="p-2.5 rounded-xl border border-border bg-background hover:bg-secondary text-muted-foreground hover:text-foreground transition-all shrink-0 cursor-pointer shadow-xs"
           aria-label="Back to Dashboard"
         >
@@ -72,10 +74,11 @@ const BusinessOperationsHub = () => {
       <div className="grid sm:grid-cols-2 gap-6">
         {subModules.map((mod) => {
           const Icon = mod.icon;
+          const targetPath = mod.path.replace(/^\/admin/, basePath);
           return (
             <Link
               key={mod.id}
-              to={mod.path}
+              to={targetPath}
               className="group flex flex-col justify-between p-6 rounded-2xl border border-border bg-card hover:border-primary/40 hover:shadow-md transition-all duration-200"
             >
               <div className="space-y-4">

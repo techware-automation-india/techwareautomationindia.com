@@ -1170,7 +1170,7 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                               type="text"
                               value={returnSearchItem}
                               onChange={(e) => setReturnSearchItem(e.target.value)}
-                              placeholder="Search item..."
+                              placeholder="Search item or code..."
                               className="pl-8 pr-2.5 py-1 rounded-lg border border-border bg-background text-xs focus:outline-none focus:ring-2 focus:ring-primary/30 w-44"
                             />
                           </div>
@@ -1935,11 +1935,11 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
               <tr className="border-b border-border bg-secondary/30 text-left text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                 <th className="px-4 py-3">S.No</th>
                 <th className="px-4 py-3">Item</th>
+                <th className="px-4 py-3">Item Code</th>
                 <th className="px-4 py-3">Tech Specs</th>
                 <th className="px-4 py-3">Qty</th>
                 <th className="px-4 py-3">Issued To</th>
                 <th className="px-4 py-3">Project / Company</th>
-                <th className="px-4 py-3">Location</th>
                 <th className="px-4 py-3">Issue Date</th>
                 <th className="px-4 py-3">Status</th>
               </tr>
@@ -1956,6 +1956,9 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                   <tr key={issue.id || idx} className="hover:bg-secondary/20 transition-colors">
                     <td className="px-4 py-3 font-medium text-muted-foreground">{idx + 1}</td>
                     <td className="px-4 py-3 font-semibold text-foreground">{issue.itemName || "—"}</td>
+                    <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
+                      {issue.inventoryItem?.code || issue.inventoryItem?.sku || "—"}
+                    </td>
                     <td className="px-4 py-3 text-xs text-muted-foreground max-w-[200px] whitespace-normal break-words">
                       {formatSpecsText(issue.inventoryItem?.specifications)}
                     </td>
@@ -1964,9 +1967,6 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                     </td>
                     <td className="px-4 py-3 text-foreground">{issue.issuedToPerson || issue.assignedToPerson || "—"}</td>
                     <td className="px-4 py-3 text-foreground">{issue.issuedToCompany || issue.companyName || "—"}</td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      {issue.location || issue.warehouse || "Default"}
-                    </td>
                     <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
                       {issue.issueDate ? new Date(issue.issueDate).toLocaleDateString("en-IN") : "—"}
                     </td>

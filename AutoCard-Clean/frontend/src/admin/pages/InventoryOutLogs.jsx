@@ -99,6 +99,7 @@ const InventoryOutLogs = () => {
       if (!q) return true;
       return (
         (i.itemName || "").toLowerCase().includes(q) ||
+        (i.inventoryItem?.code || i.inventoryItem?.sku || "").toLowerCase().includes(q) ||
         (i.assignedToPerson || "").toLowerCase().includes(q) ||
         (i.companyName || "").toLowerCase().includes(q) ||
         (i.notes || "").toLowerCase().includes(q)
@@ -259,6 +260,7 @@ const InventoryOutLogs = () => {
                     <th className="px-4 py-3 text-left font-semibold w-14 whitespace-nowrap">S.No</th>
                     <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">Issue Date</th>
                     <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">Item Name</th>
+                    <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">Item Code</th>
                     <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">Tech Specs</th>
                     <th className="px-4 py-3 text-right font-semibold whitespace-nowrap">Qty</th>
                     <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">Emp / Person Name</th>
@@ -285,6 +287,9 @@ const InventoryOutLogs = () => {
                         })}
                       </td>
                       <td className="px-4 py-3 font-semibold text-foreground">{row.itemName}</td>
+                      <td className="px-4 py-3 text-xs font-mono text-muted-foreground whitespace-nowrap">
+                        {row.inventoryItem?.code || row.inventoryItem?.sku || "—"}
+                      </td>
                       <td className="px-4 py-3 text-xs text-muted-foreground max-w-[220px]">
                         {(() => {
                           const text = formatSpecs(row.inventoryItem?.specifications);

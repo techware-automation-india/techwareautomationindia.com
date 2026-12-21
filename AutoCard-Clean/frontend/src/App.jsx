@@ -396,6 +396,36 @@ const AppRoutes = () => {
               </RequireOnboarding>
             }
           />
+          <Route
+            path="business-operations"
+            element={
+              <RequireOnboarding>
+                <RequireModuleAccess moduleKey={["business-operations", "projects", "sales-product", "inventory-out-logs"]}>
+                  <BusinessOperationsHub />
+                </RequireModuleAccess>
+              </RequireOnboarding>
+            }
+          />
+          <Route
+            path="sales-product"
+            element={
+              <RequireOnboarding>
+                <RequireModuleAccess moduleKey={["business-operations", "sales-product"]}>
+                  <SalesProduct />
+                </RequireModuleAccess>
+              </RequireOnboarding>
+            }
+          />
+          <Route
+            path="inventory-out-logs"
+            element={
+              <RequireOnboarding>
+                <RequireModuleAccess moduleKey={["business-operations", "inventory-out-logs"]}>
+                  <InventoryOutLogs />
+                </RequireModuleAccess>
+              </RequireOnboarding>
+            }
+          />
           {/* <Route path="roster" element={<RequireOnboarding><EmployeeRoster /></RequireOnboarding>} /> */}
         </Route>
 
@@ -420,6 +450,33 @@ const AppRoutes = () => {
 };
 
 const App = () => {
+  useEffect(() => {
+    if (!import.meta.env.PROD) return;
+    let currentScript = "";
+    const getScriptHash = (html) => {
+      const match = html.match(/src="(\/assets\/index-[^"]+\.js)"/);
+      return match ? match[1] : "";
+    };
+    const activeEl = document.querySelector('script[src*="/assets/index-"]');
+    currentScript = activeEl ? activeEl.getAttribute("src") || "" : "";
+
+    const checkUpdate = async () => {
+      if (document.hidden || !currentScript) return;
+      try {
+        const res = await fetch(`/index.html?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const html = await res.text();
+        const latestScript = getScriptHash(html);
+        if (latestScript && latestScript !== currentScript) {
+          window.location.reload();
+        }
+      } catch {}
+    };
+
+    const id = window.setInterval(checkUpdate, 60000);
+    return () => window.clearInterval(id);
+  }, []);
+
   return (
     <PollProvider>
       <BrowserRouter>

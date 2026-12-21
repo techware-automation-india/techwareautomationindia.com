@@ -90,6 +90,14 @@ const adminModules = [
     description: "Manage inventory, inward stock, and outward dispatches.",
     adminKey: "inventory",
   },
+  {
+    key: "business-operations",
+    label: "Business Operations",
+    path: "/employee/business-operations",
+    icon: FolderKanban,
+    description: "Office Projects, Sales Product, and Stock Issue & Return.",
+    adminKey: "business-operations",
+  },
 ];
 
 // All modules combined
@@ -223,6 +231,20 @@ export function getModulesByPermissions(permissions = {}) {
         checkHasView(permissions["approvals-forgot-punch"]) ||
         checkHasView(permissions["approvals-tools-inventory"]);
       perm = hasHrmsAccess ? true : null;
+    }
+
+    // Business Operations parent key: check direct or submodules
+    if (module.key === "business-operations") {
+      const hasBizAccess =
+        checkHasView(permissions["business-operations"]) ||
+        checkHasView(permissions["projects"]) ||
+        checkHasView(permissions["sales-product"]) ||
+        checkHasView(permissions["inventory-out-logs"]) ||
+        !!permissions["business-operations:view"] ||
+        !!permissions["projects:view"] ||
+        !!permissions["sales-product:view"] ||
+        !!permissions["inventory-out-logs:view"];
+      perm = hasBizAccess ? true : null;
     }
 
     // Assigned Projects: require permission on 'assigned-projects' or 'projects'

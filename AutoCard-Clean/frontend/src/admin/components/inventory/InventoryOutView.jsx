@@ -1205,9 +1205,12 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                             .filter((iss) => {
                               const q = returnSearchItem.trim().toLowerCase();
                               if (!q) return true;
+                              const catItem = items.find((x) => x.id === iss.inventoryItemId);
+                              const codeVal = (iss.inventoryItem?.code || iss.inventoryItem?.sku || catItem?.code || catItem?.sku || "").toLowerCase();
                               return (
                                 (iss.itemName || "").toLowerCase().includes(q) ||
-                                (iss.companyName || iss.issuedToCompany || "").toLowerCase().includes(q)
+                                (iss.companyName || iss.issuedToCompany || "").toLowerCase().includes(q) ||
+                                codeVal.includes(q)
                               );
                             })
                             .map((iss) => {
@@ -1281,6 +1284,14 @@ export default function InventoryOutView({ onBackToHub, assignedUsers: propAssig
                                     <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Product Name</span>
                                     <span className="font-bold text-foreground truncate">{iss.itemName}</span>
                                   </div>
+                                  {(iss.inventoryItem?.code || iss.inventoryItem?.sku || matchedCatalogItem?.code || matchedCatalogItem?.sku) && (
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Code</span>
+                                      <span className="font-mono text-foreground truncate">
+                                        {iss.inventoryItem?.code || iss.inventoryItem?.sku || matchedCatalogItem?.code || matchedCatalogItem?.sku}
+                                      </span>
+                                    </div>
+                                  )}
                                   <div className="flex items-center justify-between gap-2">
                                     <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Project</span>
                                     <span className="font-medium text-foreground truncate">{proj}</span>

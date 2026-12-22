@@ -966,6 +966,36 @@ export default function InventoryAlertView({ onBackToHub }) {
                         </div>
                       )}
                     </div>
+
+                    {(() => {
+                      let specs = item.specifications;
+                      if (typeof specs === "string") {
+                        try { specs = JSON.parse(specs); } catch { specs = null; }
+                      }
+                      const entries = Array.isArray(specs)
+                        ? specs.map((s) => [s.key || s.name || "", s.value || ""]).filter(([k, v]) => k && v)
+                        : specs && typeof specs === "object"
+                          ? Object.entries(specs).filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== "")
+                          : [];
+                      if (entries.length === 0) return null;
+                      return (
+                        <div className="mt-2.5 p-2.5 rounded-xl bg-secondary/40 border border-border/70">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
+                            Technical Specifications
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {entries.map(([k, v], sIdx) => (
+                              <span
+                                key={sIdx}
+                                className="inline-flex items-center rounded-md bg-background border border-border/80 px-2 py-0.5 text-[11px] font-medium text-foreground"
+                              >
+                                {k}: {v}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Action Button */}

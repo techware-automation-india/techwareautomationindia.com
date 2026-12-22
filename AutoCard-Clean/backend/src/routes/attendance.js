@@ -2030,6 +2030,30 @@ router.post("/checkin", requireAuth, checkRolePermission(["mark-attendance", "at
       if (!chosenShift) {
         chosenShift = await getTargetShift(profile, now);
       }
+      if (!chosenShift && profile.shiftId) {
+        chosenShift = await prisma.shift.findUnique({ where: { id: profile.shiftId } });
+      }
+      if (!chosenShift) {
+        chosenShift = await prisma.shift.findFirst({ where: { isDefault: true } });
+      }
+      if (req.user?.role !== "ADMIN" && chosenShift?.startTime) {
+        const [sh, sm] = String(chosenShift.startTime).split(":").map(Number);
+        if (Number.isFinite(sh) && Number.isFinite(sm)) {
+          const istNow = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
+          const nowMins = istNow.getHours() * 60 + istNow.getMinutes();
+          const openMins = sh * 60 + sm - 1;
+          if (nowMins < openMins) {
+            const openH = Math.floor(openMins / 60);
+            const openM = openMins % 60;
+            const ampm = openH >= 12 ? "PM" : "AM";
+            const h12 = openH % 12 || 12;
+            const openStr = `${String(h12).padStart(2, "0")}:${String(openM).padStart(2, "0")} ${ampm}`;
+            return res.status(403).json({
+              message: `Check-in opens at ${openStr} (1 minute before your shift starts).`,
+            });
+          }
+        }
+      }
       const record = await prisma.attendance.create({
         data: {
           employeeId: profile.id,

@@ -1277,10 +1277,31 @@ const MarkAttendance = () => {
       (unclosedPrevious.correctionRequest.status !== "APPROVED" &&
         unclosedPrevious.correctionRequest.status !== "PENDING"));
 
+  const shiftStartStr = todayShift?.startTime || record?.shift?.startTime || "";
+  let isBeforeShiftOpenWindow = false;
+  let shiftOpenTimeLabel = "";
+  if (shiftStartStr) {
+    const [sh, sm] = String(shiftStartStr).split(":").map(Number);
+    if (Number.isFinite(sh) && Number.isFinite(sm)) {
+      const istNow = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
+      const nowMins = istNow.getHours() * 60 + istNow.getMinutes();
+      const openMins = sh * 60 + sm - 1;
+      if (nowMins < openMins) {
+        isBeforeShiftOpenWindow = true;
+        const openH = Math.floor(openMins / 60);
+        const openM = openMins % 60;
+        const ampm = openH >= 12 ? "PM" : "AM";
+        const h12 = openH % 12 || 12;
+        shiftOpenTimeLabel = `${String(h12).padStart(2, "0")}:${String(openM).padStart(2, "0")} ${ampm}`;
+      }
+    }
+  }
+
   const canCheckIn =
     ((!hasCheckedIn && !isCorrectionPending && !isCorrectionApproved) || (hasCheckedOut && !isTodayShiftCheckedIn)) &&
     !isOnLeaveToday &&
-    !hasUnclosedPreviousMissingCheckout;
+    !hasUnclosedPreviousMissingCheckout &&
+    !isBeforeShiftOpenWindow;
 
   /*
    * CHECK OUT
@@ -1775,6 +1796,12 @@ const MarkAttendance = () => {
                 {String(workedH).padStart(2, "0")}h{" "}
                 {String(workedM).padStart(2, "0")}m
               </div>
+            </div>
+          )}
+
+          {isBeforeShiftOpenWindow && shiftOpenTimeLabel && (
+            <div className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm sm:text-base font-bold text-amber-700 dark:text-amber-300 text-center">
+              You can check in at {shiftOpenTimeLabel} (1 min before shift start)
             </div>
           )}
 

@@ -317,6 +317,32 @@ router.delete(
 );
 
 // DELETE /api/roster/:id
+// PUT /api/roster/:id - update a single roster entry
+router.put("/:id", requireAuth, checkRolePermission("roster"), async (req, res) => {
+  try {
+    const { shiftId, locationId, date, note } = req.body || {};
+    const data = {};
+    if (shiftId !== undefined) data.shiftId = shiftId;
+    if (locationId !== undefined) data.locationId = locationId || null;
+    if (date) data.date = new Date(date);
+    if (note !== undefined) data.note = note ? String(note).trim() : null;
+
+    const updated = await prisma.rosterEntry.update({
+      where: { id: req.params.id },
+      data,
+      include: {
+        employee: { include: { user: { select: { fullName: true } } } },
+        shift: true,
+        location: true,
+      },
+    });
+    return res.json({ entry: updated, message: "Roster entry updated." });
+  } catch (err) {
+    console.error("PUT /roster/:id error:", err);
+    return res.status(500).json({ message: "Failed to update roster entry." });
+  }
+});
+
 router.delete("/:id", requireAuth, checkRolePermission("roster"), async (req, res) => {
   try {
     await prisma.rosterEntry.delete({ where: { id: req.params.id } });

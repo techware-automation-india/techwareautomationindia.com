@@ -4,6 +4,7 @@ import {
   Loader2,
   RefreshCw,
   Plus,
+  Pencil,
   Trash2,
   AlertTriangle,
   ChevronLeft,
@@ -21,7 +22,7 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { apiGet, apiPost, apiDelete } from "../../lib/api.js";
+import { apiGet, apiPost, apiPut, apiDelete } from "../../lib/api.js";
 import { formatTimeRange } from "../../lib/timeFormat.js";
 
 // ── constants ─────────────────────────────────────────────────────────────────
@@ -91,6 +92,93 @@ const StatCard = ({ icon: Icon, label, value, tone }) => {
         </div>
         <div className="text-xs text-muted-foreground mt-1">{label}</div>
       </div>
+      {editTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-background shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+              <h3 className="font-display text-base font-bold text-foreground">
+                Edit Roster — {editTarget.employee?.user?.fullName || "Employee"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditTarget(null)}
+                className="p-1.5 rounded-lg text-muted-foreground hover:bg-secondary"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveEdit} className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-foreground mb-1">Date</label>
+                <input
+                  type="date"
+                  required
+                  value={editForm.date}
+                  onChange={(e) => setEditForm((p) => ({ ...p, date: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-foreground mb-1">Shift</label>
+                <select
+                  required
+                  value={editForm.shiftId}
+                  onChange={(e) => setEditForm((p) => ({ ...p, shiftId: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background text-sm"
+                >
+                  <option value="">-- Select Shift --</option>
+                  {(shifts || []).map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.startTime} - {s.endTime})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-foreground mb-1">Location</label>
+                <select
+                  value={editForm.locationId}
+                  onChange={(e) => setEditForm((p) => ({ ...p, locationId: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background text-sm"
+                >
+                  <option value="">-- None --</option>
+                  {(locations || []).map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-foreground mb-1">Note</label>
+                <input
+                  type="text"
+                  value={editForm.note}
+                  onChange={(e) => setEditForm((p) => ({ ...p, note: e.target.value }))}
+                  placeholder="Optional note..."
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditTarget(null)}
+                  className="px-4 py-2 rounded-xl border border-border text-xs font-semibold hover:bg-secondary"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 disabled:opacity-60"
+                >
+                  {savingEdit ? "Saving..." : "Save Changes"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -152,6 +240,35 @@ const Roster = () => {
 
   // delete
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [editTarget, setEditTarget] = useState(null);
+  const [editForm, setEditForm] = useState({ shiftId: "", locationId: "", date: "", note: "" });
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const openEditModal = (entry) => {
+    setEditTarget(entry);
+    setEditForm({
+      shiftId: entry.shiftId || entry.shift?.id || "",
+      locationId: entry.locationId || entry.location?.id || "",
+      date: entry.date ? new Date(entry.date).toISOString().slice(0, 10) : "",
+      note: entry.note || "",
+    });
+  };
+
+  const handleSaveEdit = async (ev) => {
+    ev.preventDefault();
+    if (!editTarget || savingEdit) return;
+    setSavingEdit(true);
+    try {
+      await apiPut(`/roster/${editTarget.id}`, editForm);
+      toast.success("Roster entry updated!");
+      setEditTarget(null);
+      loadAll();
+    } catch (err) {
+      toast.error(err?.message || "Failed to update roster entry.");
+    } finally {
+      setSavingEdit(false);
+    }
+  };
   const [deleting, setDeleting] = useState(false);
   const [deletingAll, setDeletingAll] = useState(false);
 
@@ -1060,13 +1177,25 @@ const Roster = () => {
                       <td className="px-5 py-3 text-muted-foreground max-w-[160px] truncate">
                         {e.note || "—"}
                       </td>
-                      <td className="px-5 py-3 text-right">
-                        <button
-                          onClick={() => setDeleteTarget(e)}
-                          className="p-2 rounded-lg hover:bg-destructive/10 text-destructive transition-colors"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                      <td className="px-5 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(e)}
+                            className="p-2 rounded-lg hover:bg-primary/10 text-primary transition-colors cursor-pointer"
+                            title="Edit"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(e)}
+                            className="p-2 rounded-lg hover:bg-destructive/10 text-destructive transition-colors cursor-pointer"
+                            title="Delete"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1122,6 +1251,93 @@ const Roster = () => {
                 {deleting ? "Deleting…" : "Delete"}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {editTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-background shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+              <h3 className="font-display text-base font-bold text-foreground">
+                Edit Roster — {editTarget.employee?.user?.fullName || "Employee"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditTarget(null)}
+                className="p-1.5 rounded-lg text-muted-foreground hover:bg-secondary"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveEdit} className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-foreground mb-1">Date</label>
+                <input
+                  type="date"
+                  required
+                  value={editForm.date}
+                  onChange={(e) => setEditForm((p) => ({ ...p, date: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-foreground mb-1">Shift</label>
+                <select
+                  required
+                  value={editForm.shiftId}
+                  onChange={(e) => setEditForm((p) => ({ ...p, shiftId: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background text-sm"
+                >
+                  <option value="">-- Select Shift --</option>
+                  {(shifts || []).map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.startTime} - {s.endTime})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-foreground mb-1">Location</label>
+                <select
+                  value={editForm.locationId}
+                  onChange={(e) => setEditForm((p) => ({ ...p, locationId: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background text-sm"
+                >
+                  <option value="">-- None --</option>
+                  {(locations || []).map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-foreground mb-1">Note</label>
+                <input
+                  type="text"
+                  value={editForm.note}
+                  onChange={(e) => setEditForm((p) => ({ ...p, note: e.target.value }))}
+                  placeholder="Optional note..."
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditTarget(null)}
+                  className="px-4 py-2 rounded-xl border border-border text-xs font-semibold hover:bg-secondary"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 disabled:opacity-60"
+                >
+                  {savingEdit ? "Saving..." : "Save Changes"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

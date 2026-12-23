@@ -177,7 +177,7 @@ const Roster = () => {
       await apiPut(`/roster/${editTarget.id}`, editForm);
       toast.success("Roster entry updated!");
       setEditTarget(null);
-      loadAll();
+      loadRoster();
     } catch (err) {
       toast.error(err?.message || "Failed to update roster entry.");
     } finally {
@@ -1187,7 +1187,7 @@ const Roster = () => {
             <form onSubmit={handleSaveEdit} className="p-5 space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-foreground mb-1">From Date</label>
+                  <label className="block text-xs font-bold text-foreground mb-1">Start Date</label>
                   <input
                     type="date"
                     required
@@ -1204,7 +1204,7 @@ const Roster = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-foreground mb-1">To Date</label>
+                  <label className="block text-xs font-bold text-foreground mb-1">End Date</label>
                   <input
                     type="date"
                     required

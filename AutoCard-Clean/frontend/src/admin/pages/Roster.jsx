@@ -154,15 +154,17 @@ const Roster = () => {
   // delete
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [editTarget, setEditTarget] = useState(null);
-  const [editForm, setEditForm] = useState({ shiftId: "", locationId: "", date: "", note: "" });
+  const [editForm, setEditForm] = useState({ shiftId: "", locationId: "", fromDate: "", toDate: "", note: "" });
   const [savingEdit, setSavingEdit] = useState(false);
 
   const openEditModal = (entry) => {
+    const d = entry.date ? new Date(entry.date).toISOString().slice(0, 10) : "";
     setEditTarget(entry);
     setEditForm({
       shiftId: entry.shiftId || entry.shift?.id || "",
       locationId: entry.locationId || entry.location?.id || "",
-      date: entry.date ? new Date(entry.date).toISOString().slice(0, 10) : "",
+      fromDate: d,
+      toDate: d,
       note: entry.note || "",
     });
   };
@@ -1183,15 +1185,35 @@ const Roster = () => {
               </button>
             </div>
             <form onSubmit={handleSaveEdit} className="p-5 space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-foreground mb-1">Date</label>
-                <input
-                  type="date"
-                  required
-                  value={editForm.date}
-                  onChange={(e) => setEditForm((p) => ({ ...p, date: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-background text-sm"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-foreground mb-1">From Date</label>
+                  <input
+                    type="date"
+                    required
+                    value={editForm.fromDate}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEditForm((p) => ({
+                        ...p,
+                        fromDate: val,
+                        toDate: p.toDate && p.toDate < val ? val : p.toDate,
+                      }));
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border border-border bg-background text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-foreground mb-1">To Date</label>
+                  <input
+                    type="date"
+                    required
+                    min={editForm.fromDate || undefined}
+                    value={editForm.toDate}
+                    onChange={(e) => setEditForm((p) => ({ ...p, toDate: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-border bg-background text-sm"
+                  />
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-bold text-foreground mb-1">Shift</label>

@@ -317,14 +317,55 @@ router.delete(
 );
 
 // DELETE /api/roster/:id
-// PUT /api/roster/:id - update a single roster entry
+// PUT /api/roster/:id - update a single roster entry or a date range (fromDate..toDate)
 router.put("/:id", requireAuth, checkRolePermission("roster"), async (req, res) => {
   try {
-    const { shiftId, locationId, date, note } = req.body || {};
+    const { shiftId, locationId, date, fromDate, toDate, note } = req.body || {};
+    const startStr = fromDate || date;
+    const endStr = toDate || startStr;
+
+    if (fromDate && toDate && fromDate !== toDate) {
+      const existing = await prisma.rosterEntry.findUnique({ where: { id: req.params.id } });
+      if (!existing) {
+        return res.status(404).json({ message: "Roster entry not found." });
+      }
+      const start = new Date(`${startStr}T00:00:00.000Z`);
+      const end = new Date(`${endStr}T00:00:00.000Z`);
+      if (isNaN(start.getTime()) || isNaN(end.getTime()) || start > end) {
+        return res.status(400).json({ message: "Invalid From/To date range." });
+      }
+
+      const dates = [];
+      for (let d = new Date(start); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
+        dates.push(new Date(d));
+      }
+
+      const cleanNote = note !== undefined ? (note ? String(note).trim() : null) : existing.note;
+      const cleanLoc = locationId !== undefined ? (locationId || null) : existing.locationId;
+      const cleanShift = shiftId !== undefined ? shiftId : existing.shiftId;
+
+      await prisma.$transaction(
+        dates.map((d) =>
+          prisma.rosterEntry.upsert({
+            where: { employeeId_date: { employeeId: existing.employeeId, date: d } },
+            update: { shiftId: cleanShift, locationId: cleanLoc, note: cleanNote },
+            create: {
+              employeeId: existing.employeeId,
+              date: d,
+              shiftId: cleanShift,
+              locationId: cleanLoc,
+              note: cleanNote,
+            },
+          })
+        )
+      );
+      return res.json({ message: `Updated roster for ${dates.length} day(s).` });
+    }
+
     const data = {};
     if (shiftId !== undefined) data.shiftId = shiftId;
     if (locationId !== undefined) data.locationId = locationId || null;
-    if (date) data.date = new Date(date);
+    if (startStr) data.date = new Date(startStr);
     if (note !== undefined) data.note = note ? String(note).trim() : null;
 
     const updated = await prisma.rosterEntry.update({

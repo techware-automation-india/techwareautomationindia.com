@@ -152,7 +152,7 @@ const Holidays = () => {
               >
                 {fiscalYearOptions.map((year) => (
                   <option key={year} value={year}>
-                    FY {year}-{year + 1}
+                    {year}
                   </option>
                 ))}
               </select>

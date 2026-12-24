@@ -3617,7 +3617,7 @@ const getRequestTypeInfo = (request, attendanceRecord) => {
                   }}
                   className="w-full rounded-xl border border-input bg-background px-3.5 py-3 text-sm font-semibold text-foreground shadow-sm transition focus:bg-background focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary/40"
                 >
-                  {[today.getFullYear() - 1, today.getFullYear(), today.getFullYear() + 1].map((optionYear) => (
+                  {[year - 1, year, year + 1].map((optionYear) => (
                     <option key={optionYear} value={optionYear}>
                       {optionYear}
                     </option>
@@ -3989,7 +3989,7 @@ const getRequestTypeInfo = (request, attendanceRecord) => {
                         }}
                         className="w-full rounded-xl border border-input bg-background px-2.5 py-2.5 text-sm font-semibold text-foreground shadow-2xs transition focus:bg-background focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                       >
-                        {[today.getFullYear() - 1, today.getFullYear(), today.getFullYear() + 1].map((optionYear) => (
+                        {[year - 1, year, year + 1].map((optionYear) => (
                           <option key={optionYear} value={optionYear}>
                             {optionYear}
                           </option>

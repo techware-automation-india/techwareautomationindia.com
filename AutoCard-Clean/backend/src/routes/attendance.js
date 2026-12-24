@@ -776,39 +776,6 @@ router.get("/me", requireAuth, async (req, res) => {
       }
     }
 
-    for (const reqItem of approvedLeaveEmployeeRequests || []) {
-      let sDate = null;
-      let eDate = null;
-      let leaveTypeName = "Approved Leave";
-      try {
-        const parsed = JSON.parse(reqItem.description || "{}");
-        if (parsed.startDate) sDate = normalizeUTCDate(new Date(parsed.startDate));
-        if (parsed.endDate) eDate = normalizeUTCDate(new Date(parsed.endDate));
-        if (parsed.leaveType) leaveTypeName = parsed.leaveType;
-      } catch {
-        const matches = String(reqItem.description || reqItem.subject || "").match(/\d{4}-\d{2}-\d{2}/g);
-        if (matches && matches.length >= 1) {
-          sDate = normalizeUTCDate(new Date(matches[0]));
-          eDate = normalizeUTCDate(new Date(matches[1] || matches[0]));
-        }
-      }
-      if (!sDate || isNaN(sDate.getTime())) continue;
-      if (!eDate || isNaN(eDate.getTime())) eDate = sDate;
-      let current = new Date(sDate);
-      while (current <= eDate) {
-        if (current >= start && current < end) {
-          const key = `${reqItem.employeeId}:${formatDateKey(current)}`;
-          if (!leaveByEmployeeAndDate.has(key)) {
-            leaveByEmployeeAndDate.set(key, {
-              employeeId: reqItem.employeeId,
-              leaveType: { name: leaveTypeName, code: "LV" },
-            });
-          }
-        }
-        current = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), current.getUTCDate() + 1));
-      }
-    }
-
     const summary = { PRESENT: 0, SHORT_DAY: 0, ABSENT: 0, ON_LEAVE: 0, HOLIDAY: 0 };
     const populatedRecords = [];
     const todayKey = getIndiaDateKey(new Date());
@@ -4140,39 +4107,6 @@ router.get("/register/weekly", async (req, res) => {
             current.getUTCDate() + 1,
           ),
         );
-      }
-    }
-
-    for (const reqItem of approvedLeaveEmployeeRequests || []) {
-      let sDate = null;
-      let eDate = null;
-      let leaveTypeName = "Approved Leave";
-      try {
-        const parsed = JSON.parse(reqItem.description || "{}");
-        if (parsed.startDate) sDate = normalizeUTCDate(new Date(parsed.startDate));
-        if (parsed.endDate) eDate = normalizeUTCDate(new Date(parsed.endDate));
-        if (parsed.leaveType) leaveTypeName = parsed.leaveType;
-      } catch {
-        const matches = String(reqItem.description || reqItem.subject || "").match(/\d{4}-\d{2}-\d{2}/g);
-        if (matches && matches.length >= 1) {
-          sDate = normalizeUTCDate(new Date(matches[0]));
-          eDate = normalizeUTCDate(new Date(matches[1] || matches[0]));
-        }
-      }
-      if (!sDate || isNaN(sDate.getTime())) continue;
-      if (!eDate || isNaN(eDate.getTime())) eDate = sDate;
-      let current = new Date(sDate);
-      while (current <= eDate) {
-        if (current >= start && current < end) {
-          const key = `${reqItem.employeeId}:${formatDateKey(current)}`;
-          if (!leaveByEmployeeAndDate.has(key)) {
-            leaveByEmployeeAndDate.set(key, {
-              employeeId: reqItem.employeeId,
-              leaveType: { name: leaveTypeName, code: "LV" },
-            });
-          }
-        }
-        current = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), current.getUTCDate() + 1));
       }
     }
 

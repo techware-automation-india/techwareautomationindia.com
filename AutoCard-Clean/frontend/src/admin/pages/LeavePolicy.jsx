@@ -264,9 +264,9 @@ const LeavePolicy = () => {
                     }}
                     className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20 focus:outline-none cursor-pointer"
                   >
-                    {(empLeavesData.availableYears?.length ? empLeavesData.availableYears : [empLeavesData.year]).map((yr) => (
+                    {[selectedLeaveYear - 1, selectedLeaveYear, selectedLeaveYear + 1].map((yr) => (
                       <option key={yr} value={yr}>
-                        AY {yr}-{String(yr + 1).slice(-2)}
+                        {yr}
                       </option>
                     ))}
                   </select>
@@ -718,7 +718,7 @@ const LeavePolicy = () => {
                     <h3 className="font-display text-lg font-bold text-foreground">All Employees Leave List</h3>
                     {empLeavesData.year && (
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20">
-                        AY {empLeavesData.year}
+                        {empLeavesData.year}
                       </span>
                     )}
                   </div>
@@ -802,9 +802,9 @@ const LeavePolicy = () => {
                     }}
                     className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20 focus:outline-none cursor-pointer"
                   >
-                    {(empLeavesData.availableYears?.length ? empLeavesData.availableYears : [empLeavesData.year]).map((yr) => (
+                    {[selectedLeaveYear - 1, selectedLeaveYear, selectedLeaveYear + 1].map((yr) => (
                       <option key={yr} value={yr}>
-                        AY {yr}-{String(yr + 1).slice(-2)}
+                        {yr}
                       </option>
                     ))}
                   </select>
@@ -1110,9 +1110,9 @@ const LeavePolicy = () => {
                     }}
                     className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20 focus:outline-none cursor-pointer"
                   >
-                    {(empLeavesData.availableYears?.length ? empLeavesData.availableYears : [empLeavesData.year]).map((yr) => (
+                    {[selectedLeaveYear - 1, selectedLeaveYear, selectedLeaveYear + 1].map((yr) => (
                       <option key={yr} value={yr}>
-                        AY {yr}-{String(yr + 1).slice(-2)}
+                        {yr}
                       </option>
                     ))}
                   </select>
@@ -1386,9 +1386,9 @@ const LeavePolicy = () => {
                     }}
                     className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20 focus:outline-none cursor-pointer"
                   >
-                    {(empLeavesData.availableYears?.length ? empLeavesData.availableYears : [empLeavesData.year]).map((yr) => (
+                    {[selectedLeaveYear - 1, selectedLeaveYear, selectedLeaveYear + 1].map((yr) => (
                       <option key={yr} value={yr}>
-                        AY {yr}-{String(yr + 1).slice(-2)}
+                        {yr}
                       </option>
                     ))}
                   </select>
@@ -1674,9 +1674,9 @@ const LeavePolicy = () => {
                     }}
                     className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20 focus:outline-none cursor-pointer"
                   >
-                    {(empLeavesData.availableYears?.length ? empLeavesData.availableYears : [empLeavesData.year]).map((yr) => (
+                    {[selectedLeaveYear - 1, selectedLeaveYear, selectedLeaveYear + 1].map((yr) => (
                       <option key={yr} value={yr}>
-                        AY {yr}-{String(yr + 1).slice(-2)}
+                        {yr}
                       </option>
                     ))}
                   </select>

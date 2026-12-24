@@ -2375,7 +2375,10 @@ const Approvals = () => {
             aria-label="Filter approvals by year"
           >
             <option value="ALL">All years</option>
-            {years.map((year) => (
+            {(yearFilter === "ALL"
+              ? [new Date().getFullYear() - 1, new Date().getFullYear(), new Date().getFullYear() + 1]
+              : [Number(yearFilter) - 1, Number(yearFilter), Number(yearFilter) + 1]
+            ).map((year) => (
               <option key={year} value={year}>
                 {year}
               </option>

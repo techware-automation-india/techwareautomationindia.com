@@ -9,19 +9,16 @@ const router = Router();
 // All holiday routes require authentication
 router.use(requireAuth);
 
-// Helper: Get fiscal year range (April 1 - March 31)
+// Helper: Get calendar year range (Jan 1 - Dec 31)
 const getFiscalYearRange = (year) => {
-  const startDate = new Date(`${year}-04-01T00:00:00.000Z`);
-  const endDate = new Date(`${year + 1}-03-31T23:59:59.999Z`);
+  const startDate = new Date(`${year}-01-01T00:00:00.000Z`);
+  const endDate = new Date(`${year}-12-31T23:59:59.999Z`);
   return { startDate, endDate };
 };
 
-// Helper: Get current fiscal year
+// Helper: Get current calendar year
 const getCurrentFiscalYear = () => {
-  const now = new Date();
-  const currentYear = now.getFullYear();
-  const currentMonth = now.getMonth() + 1;
-  return currentMonth <= 3 ? currentYear - 1 : currentYear;
+  return new Date().getFullYear();
 };
 
 // Helper: Normalize date to UTC start of day
@@ -183,7 +180,7 @@ router.get("/fiscal-year", async (_req, res) => {
     
     res.json({
       currentFiscalYear,
-      fiscalYearLabel: `${currentFiscalYear}-${currentFiscalYear + 1}`,
+      fiscalYearLabel: String(currentFiscalYear),
       startDate,
       endDate,
     });

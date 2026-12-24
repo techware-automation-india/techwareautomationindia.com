@@ -286,7 +286,7 @@ const Holidays = () => {
               >
                 {fiscalYearOptions.map((year) => (
                   <option key={year} value={year}>
-                    FY {year}-{year + 1}
+                    {year}
                   </option>
                 ))}
               </select>
@@ -489,7 +489,7 @@ const Holidays = () => {
             {/* Modal Footer */}
             <div className="p-4 border-t border-border flex items-center justify-between bg-secondary/20">
               <p className="text-sm text-muted-foreground">
-                {modalFilter === "all" ? "All holidays" : modalFilter === "upcoming" ? "Upcoming holidays" : "Recurring holidays"} for FY {selectedFiscalYear}-{selectedFiscalYear + 1}
+                {modalFilter === "all" ? "All holidays" : modalFilter === "upcoming" ? "Upcoming holidays" : "Recurring holidays"} for {selectedFiscalYear}
               </p>
               <button
                 onClick={() => setShowModal(false)}

@@ -60,10 +60,9 @@ const AcademicCalendar = () => {
   const currentAcademicYear = getCurrentAcademicYear();
   const [selectedFiscalYear, setSelectedFiscalYear] = useState(currentAcademicYear);
   const fiscalYearOptions = [
-    currentAcademicYear + 1,
-    currentAcademicYear,
-    currentAcademicYear - 1,
-    currentAcademicYear - 2,
+    selectedFiscalYear - 1,
+    selectedFiscalYear,
+    selectedFiscalYear + 1,
   ];
 
   const loadData = async (fiscalYear = selectedFiscalYear) => {
@@ -154,7 +153,7 @@ const AcademicCalendar = () => {
           >
             {fiscalYearOptions.map((yr) => (
               <option key={yr} value={yr}>
-                AY {yr}-{String(yr + 1).slice(-2)}
+                {yr}
               </option>
             ))}
           </select>

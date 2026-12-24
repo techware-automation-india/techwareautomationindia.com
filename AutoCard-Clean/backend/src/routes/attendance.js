@@ -4048,7 +4048,6 @@ router.get("/register/weekly", async (req, res) => {
       }),
       prisma.employeeRequest.findMany({
         where: {
-          type: "LEAVE",
           status: "APPROVED",
           ...(isFullManager ? {} : { employee: { userId: req.user.id } }),
         },
@@ -4604,7 +4603,6 @@ router.get(
         }),
         prisma.employeeRequest.findMany({
         where: {
-          type: "LEAVE",
           status: "APPROVED",
           ...(isFullManager ? {} : { employee: { userId: req.user.id } }),
         },

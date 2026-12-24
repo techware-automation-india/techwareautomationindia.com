@@ -4602,13 +4602,6 @@ router.get(
           include: { leaveType: { select: { name: true, code: true } } },
         }),
         prisma.employeeRequest.findMany({
-        where: {
-          status: "APPROVED",
-          ...(isFullManager ? {} : { employee: { userId: req.user.id } }),
-        },
-        select: { employeeId: true, description: true, subject: true },
-      }),
-      prisma.employeeRequest.findMany({
           where: {
             employeeId,
             type: "CORRECTION",

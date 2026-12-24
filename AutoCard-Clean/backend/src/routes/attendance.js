@@ -1768,7 +1768,7 @@ router.post("/manual-correction", requireAuth, async (req, res) => {
 
     if (finalCheckIn && finalCheckOut) {
       const isHolOrSun = await isHolidayOrSundayDate(selectedDate);
-      const targetShift = existing?.shift || (await getTargetShift(profile, selectedDate));
+      const targetShift = record?.shift || (await getTargetShift(profile, selectedDate));
       const shiftHours = getShiftWorkingHours(targetShift);
       updates.workedHours = calculateWorkedHours(finalCheckIn, finalCheckOut);
       updates.overtimeHours = calculateOvertimeHours(updates.workedHours, isHolOrSun, shiftHours);
@@ -1847,7 +1847,7 @@ router.post("/manual-correction", requireAuth, async (req, res) => {
     console.error(err.stack);
 
     return res.status(500).json({
-      message: "Failed to update attendance.",
+      message: err?.message || "Failed to update attendance.",
     });
   }
 });

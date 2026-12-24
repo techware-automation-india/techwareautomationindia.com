@@ -1272,7 +1272,18 @@ router.post(["/my", "/"], async (req, res) => {
       });
     }
 
-    const employee = await getEmployeeProfile(req.user.id);
+    let employee = await getEmployeeProfile(req.user.id);
+    if (!employee && req.user.role === "ADMIN") {
+      employee = await prisma.employeeProfile.create({
+        data: {
+          userId: req.user.id,
+          employeeCode: `ADM-${String(req.user.id).slice(-4).toUpperCase()}`,
+          department: "Administration",
+          designation: "System Admin",
+        },
+        include: { user: true },
+      });
+    }
     if (!employee) {
       return res.status(404).json({
         message: "Employee profile not found for this account.",
